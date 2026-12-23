@@ -104,11 +104,11 @@ Sending and draft actions display recipients, subject, CC/BCC, body, and attachm
 
 Initial limits are:
 
-- 16 MiB for an in-memory HTTP JSON response or composed raw message.
+- 16 MiB for an in-memory HTTP JSON response and 12 MiB for a composed raw RFC 2822 message.
 - 32 KiB for HTTP response headers and 8 KiB for an individual HTTP line.
 - 4 KiB for a URL and 128 JSON nesting levels.
 - 2 MiB of decoded plain text per displayed message.
-- 8 MiB decoded size per outgoing attachment and 8 MiB total decoded attachments; the encoded RFC 2822 message must remain below the 16 MiB raw-message limit.
+- 8 MiB decoded size per outgoing attachment and 8 MiB total decoded attachments; the encoded RFC 2822 message must remain below the 12 MiB raw-message limit so its Base64URL JSON envelope remains below 16 MiB.
 - 64 MiB total attachment download size per operation, streamed to a user-selected destination.
 - 64 MiB local cache and 2,000 cached message records.
 
