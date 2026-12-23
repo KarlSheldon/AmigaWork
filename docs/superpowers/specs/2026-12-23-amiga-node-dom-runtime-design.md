@@ -99,7 +99,7 @@ Minimal readable/writable stream behavior is provided only where needed by files
 
 ### Tree and JavaScript bindings
 
-The native DOM owns its nodes independently of MuJS garbage collection. JavaScript wrappers hold references under a defined ownership scheme, and native finalizers cannot free nodes still reachable from the document.
+A document owns every node created for it, including detached nodes. JavaScript wrappers are non-owning and keep their document alive through a registry reference; wrapper finalizers release only that reference. Nodes remain valid until their document has no live wrappers or the embedding application explicitly disposes it. Disposal invalidates all associated wrappers before freeing the tree.
 
 The initial API includes `Document`, `Node`, `Element`, `Text`, and `Comment`; document creation; node insertion, removal, and replacement; attributes; parent/child traversal; text access; `getElementById`; tag/class lookup; and simple tag, ID, and class selectors.
 
@@ -107,19 +107,19 @@ Events support target dispatch, bubbling, listener removal, cancellation, and de
 
 ### HTML subset and documents
 
-The parser accepts a bounded, documented HTML subset with elements, attributes, text, comments, void elements, and standard entities. It produces a native DOM tree and rejects input exceeding configured node, depth, attribute, or text limits. Unsupported markup is preserved as text or reported according to parser mode; it is never silently executed.
+The parser accepts a bounded, documented HTML subset with elements, attributes, text, comments, void elements, the named entities `amp`, `lt`, `gt`, `quot`, and `apos`, plus decimal and hexadecimal numeric entities. It produces a native DOM tree and rejects input exceeding configured node, depth, attribute, or text limits. Unsupported markup is preserved as text or reported according to parser mode; it is never silently executed.
 
 Network-loaded scripts and event attributes do not execute automatically in AmiWork. JavaScript runs only through an explicit user action or an embedding application's documented API call.
 
 ## AGA and RTG renderer
 
-The renderer implements block and inline text layout, headings, paragraphs, lists, simple navigation, scrolling, and dirty-region redraw. It maps a small logical palette to the existing four-colour AGA screen and uses suitable pens on an RTG public screen.
+The renderer implements block and inline text layout, headings, paragraphs, lists, keyboard/mouse focus movement, scrolling, and dirty-region redraw. Activating a focused link emits a DOM event; no navigation occurs unless the embedding application explicitly handles that event. The renderer maps a small logical palette to the existing four-colour AGA screen and uses suitable pens on an RTG public screen.
 
 Display switching recreates graphics resources while preserving the document, DOM tree, editor text, and runtime state. DOM code has no direct Intuition dependency; rendering consumes an immutable layout snapshot so DOM mutation and drawing errors remain isolated.
 
 ## AmiWork and AmiTelnet integration
 
-AmiWork gains JavaScript execution, DOM loading/preview, asynchronous checkout progress, cancellation, and status reporting. Existing compiler invocation and archive validation remain intact. Checkout and preview use the same network context and HTTPS policy.
+AmiWork gains JavaScript execution, DOM loading/preview, asynchronous checkout progress, cancellation, and status reporting. Archive extraction is an incremental state machine that yields between entries and between bounded write chunks, so responsiveness does not end when downloading finishes. Existing compiler invocation and archive validation remain intact. Checkout and preview use the same network context and HTTPS policy.
 
 AmiTelnet keeps its tested protocol parser while moving socket ownership, connection handling, and nonblocking I/O to the shared core. Its console behavior and Telnet negotiation remain compatible.
 
@@ -127,7 +127,7 @@ AmiTelnet keeps its tested protocol parser while moving socket ownership, connec
 
 Native APIs return structured status codes and bounded diagnostic text. JavaScript failures include stable error names and numeric codes where applicable. EventEmitter-based objects report asynchronous failures through `error` events; uncaught callback exceptions are reported and produce a nonzero script exit status.
 
-Every open library, socket, resolver task, timer, file, TLS session, DOM wrapper, and graphics resource has one owner and a defined cleanup path. Buffer sizes, DOM depth/counts, HTTP headers, URLs, and in-memory responses are bounded. Partial downloads and build outputs are reported and are not described as successful results.
+Every open library, socket, resolver task, timer, file, TLS session, DOM wrapper, and graphics resource has one owner and a defined cleanup path. Initial per-runtime limits are 16 MiB for a Buffer or in-memory response, 32 KiB for HTTP response headers, 4 KiB for a URL, 10,000 DOM nodes, 256 levels of DOM depth, 64 attributes per element, and 4 MiB of DOM text. Streaming file downloads retain AmiWork's separate 512 MiB limit. Limits are checked before allocation, and exceeding one produces a bounded error rather than truncation. Partial downloads and build outputs are reported and are not described as successful results.
 
 ## Verification strategy
 
