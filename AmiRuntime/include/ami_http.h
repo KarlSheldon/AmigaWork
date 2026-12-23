@@ -2,6 +2,8 @@
 #define AMI_HTTP_H
 
 #include <stddef.h>
+#include "ami_net.h"
+#include "ami_url.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -51,6 +53,51 @@ int ahp_init(ahp *parser, size_t header_limit, size_t body_limit);
 ahp_result ahp_feed(ahp *parser, const void *data, size_t size);
 ahp_result ahp_finish(ahp *parser);
 void ahp_free(ahp *parser);
+
+typedef enum ah_state {
+    AH_IDLE,
+    AH_RESOLVE,
+    AH_RESOLVE_WAIT,
+    AH_CONNECT,
+    AH_CONNECT_WAIT,
+    AH_TLS,
+    AH_TLS_WAIT,
+    AH_WRITE_HEADERS,
+    AH_WRITE_BODY,
+    AH_READ,
+    AH_DONE,
+    AH_FAILED
+} ah_state;
+
+typedef enum ah_error {
+    AH_ERROR_NONE,
+    AH_ERROR_MEMORY,
+    AH_ERROR_TRANSPORT,
+    AH_ERROR_RESPONSE
+} ah_error;
+
+typedef struct ah_operation {
+    const ami_transport *io;
+    ami_url url;
+    char method[8];
+    void *body;
+    size_t body_size;
+    size_t body_offset;
+    char *request;
+    size_t request_size;
+    size_t request_offset;
+    ahp parser;
+    int parser_ready;
+    unsigned status;
+    ah_error error;
+    ah_state state;
+    int closed;
+} ah_operation;
+
+int ah_request(ah_operation *op, const ami_transport *io, const char *url,
+               const char *method, const void *body, size_t body_size);
+int ah_poll(ah_operation *op);
+void ah_cancel(ah_operation *op);
 
 #ifdef __cplusplus
 }

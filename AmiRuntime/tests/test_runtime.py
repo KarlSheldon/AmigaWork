@@ -48,6 +48,16 @@ def main():
             ],
         )
         print("parse tests passed")
+    elif suite == "http":
+        run_test(
+            "http",
+            [
+                REPO / "AmiRuntime/tests/test_http_state.c",
+                REPO / "AmiRuntime/src/http.c",
+                REPO / "AmiRuntime/src/http_parse.c",
+                REPO / "AmiRuntime/src/url.c",
+            ],
+        )
     else:
         raise SystemExit(f"unknown test suite: {suite}")
 
