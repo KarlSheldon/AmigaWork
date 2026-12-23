@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Build and execute AmiRuntime tests on the m68k guest."""
+
+from pathlib import Path
+import sys
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+
+from build_support.amiga import compile_exe, run_guest
+
+
+def run_test(name, sources, includes=()):
+    root = REPO / "AmiRuntime"
+    exe = root / "build" / "tests" / f"{name}.exe"
+    compile_exe(
+        exe,
+        sources,
+        includes=[root / "include", *includes],
+    )
+    result = run_guest(exe)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    if result.returncode != 0:
+        raise SystemExit(result.returncode)
+    expected = f"{name} tests passed"
+    if expected not in result.stdout:
+        raise SystemExit(f"missing success marker: {expected}")
+
+
+def main():
+    suite = sys.argv[1] if len(sys.argv) > 1 else "event"
+    if suite == "event":
+        run_test(
+            "event",
+            [REPO / "AmiRuntime/tests/test_event.c", REPO / "AmiRuntime/src/event.c"],
+        )
+    else:
+        raise SystemExit(f"unknown test suite: {suite}")
+
+
+if __name__ == "__main__":
+    main()
