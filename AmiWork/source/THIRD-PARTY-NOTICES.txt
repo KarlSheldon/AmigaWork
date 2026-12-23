@@ -1,0 +1,30 @@
+AmiWork third-party notices
+===========================
+
+zlib 1.3.1 and MiniZip
+----------------------
+The source distribution contains unmodified zlib 1.3.1 inflate support and
+MiniZip unzip/ioapi sources. They are distributed under the zlib license;
+see source/vendor/zlib/LICENSE and the copyright notices in each MiniZip file.
+MiniZip is part of the zlib contrib distribution by Gilles Vollant, with
+additional contributors identified in its source headers.
+
+AmiSSL
+------
+AmiSSL is a runtime dependency and is not included in this package. AmiWork
+uses the AmiSSL 6.x stubs and OpenSSL-compatible API supplied by the target's
+installed AmiSSL distribution. AmiSSL/OpenSSL and their certificate data are
+subject to their own licenses and notices. Install AmiSSL and certificates
+from their official distribution; do not copy them from this package.
+
+GNU compiler collection
+-----------------------
+GCC, its frontend programs, binutils, runtime libraries, and Make are separate
+products and are not included in AmiWork. They are licensed under their own
+terms, principally the GNU GPL and applicable runtime-library exceptions.
+The supported AmigaPorts native GCC 16.2 distribution supplies C, C++, and
+Objective-C. Other frontend drivers are invoked only if separately installed.
+
+Intuition, AmigaDOS, graphics.library, and bsdsocket.library
+------------------------------------------------------------
+These are AmigaOS/TCP/IP stack system components and are not redistributed.

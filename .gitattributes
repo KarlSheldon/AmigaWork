@@ -1,0 +1,2 @@
+GCC-Native/m68k-amigaos-gcc-16.2-rc28-m68k-amigaos.lha filter=lfs diff=lfs merge=lfs -text
+GCC-Native/GCC-Native-source.zip filter=lfs diff=lfs merge=lfs -text
