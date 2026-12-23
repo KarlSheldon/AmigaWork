@@ -1,0 +1,67 @@
+AmigaFTP60 1.0.0 — Build and Verification Record
+=================================================
+
+Build UTC: 2026-12-22T18:47:28Z
+Target: classic AmigaOS, Motorola 68060, IPv4 bsdsocket.library
+Runtime: libnix (-noixemul), no ixemul.library dependency
+Compiler: m68k-amigaos-g++ (AmigaDev 16.2-rc28) 16.2.1b 20261010182711
+Application source: original code written for AmigaFTP60; no code copied from another FTP application or project
+
+Build command
+-------------
+
+m68k-amigaos-g++ -std=c++17 -Os -m68060 -fomit-frame-pointer \
+  -Wall -Wextra -Wpedantic -DAMIGAFTP60_VERSION=\"1.0.0\" \
+  src/common.cpp src/net.cpp src/files.cpp src/transfer.cpp \
+  src/client.cpp src/server.cpp src/main.cpp \
+  -o AmigaFTP60 -noixemul
+
+The same build is available as "make amiga". The final forced rebuild completed without compiler warnings.
+
+Executable verification
+-----------------------
+
+File name: AmigaFTP60
+Size: 502020 bytes (approximately 490.3 KiB)
+SHA-256: a08fd2a5583f1fb9c04ec0e7639ffc80fa6d686158e108fc8ec267cc4bda58bc
+file(1): AmigaOS loadseg()ble executable/binary
+objdump format: amiga
+Hunk sections: .text, .data, .bss
+
+The executable's help command was launched successfully under vamos using 68K CPU emulation (-C 68040), and it printed the expected usage text. The emulator reported a non-fatal small orphan-allocation warning during process cleanup. No network operations were tested under emulation. Physical 68060 hardware and the target Amiga TCP/IP stack still require final validation.
+
+Automated tests
+---------------
+
+The forced Makefile test build completed successfully. The POSIX test build uses the same protocol, client, server, and transfer sources; only the network and file abstraction branches differ.
+
+Unit tests: PASS
+- Virtual path normalization and traversal handling
+- Amiga volume-root mapping
+- PORT/PASV tuple parsing and malformed inputs
+- IPv4 conversion and PWD quoting
+
+Integration tests: PASS
+- Passive binary PUT/GET
+- Active binary PUT/GET
+- ASCII upload, APPE, and download
+- Interactive directory and metadata commands
+- Root confinement and cross-host PORT rejection
+- FEAT and NLST through an independent FTP client
+
+Documentation verification
+--------------------------
+
+User guide: docs/AmigaFTP60_User_Guide.pdf
+Pages: 12
+PDF SHA-256: 80dcb5d9e6f18ef4142d62ec4f5c2360e864c3f382df837ea3363aa812ed1028
+
+Every page was rendered and reviewed in a contact sheet. Two sparse continuation pages from the first layout were corrected; the final PDF has no blank-page, clipping, overflow, or broken-glyph findings in the inspection report.
+
+Compatibility boundary
+----------------------
+
+- The Amiga executable is built and its non-network help path is emulation-verified.
+- FTP protocol behavior is verified through real host-side socket integration tests.
+- Actual Amiga network transfers have not been run in this environment.
+- Test first with disposable files and a non-production server root on the target Amiga.
