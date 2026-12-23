@@ -1,0 +1,72 @@
+AmiWork 1.0.0 verification
+==========================
+
+Verification date: 2026-12-23
+Target: AmigaOS 3.1 (V39), full Motorola 68040 or 68060 with FPU and MMU.
+Build flags: -std=c99 -O2 -Wall -Wextra -Werror -m68040 -m68881 -noixemul.
+Cross-compiler: AmigaDev 16.2-rc28, GCC 16.2.1b 20261010182711.
+Runtime test system: volamos 0.28.0 on Windows, 68040 profile with FPSP and
+shadow-memory sanitization. This is emulation, not physical Amiga hardware.
+
+Passed automated checks
+-----------------------
+- Editor: bounded contiguous storage, insertion/deletion, line/column mapping,
+  cursor movement primitives, CRLF/CR normalization, NUL rejection, DOS load/save,
+  and the 1 MiB limit.
+- HTTP/GitHub: HTTPS URL and repository validation, response headers, chunk sizes,
+  redirects, request-size limits, token character checks, and Authorization only
+  for api.github.com. No live network assertion is made by these parser tests.
+- Archive: valid MiniZip/zlib extraction and rejection of absolute, traversal,
+  volume-qualified, empty-component, and control-character paths.
+- GNU build frontend: C, C++, Objective-C, Objective-C++, Fortran, Ada, Go, D,
+  Modula-2, COBOL, and Rust command construction; quoted paths with spaces,
+  output naming, required CPU/FPU options, Objective-C runtime linkage, and
+  rejection of quotes, controls, wildcards, and shell metacharacters.
+- CLI: version, help, argument failures, checkout argument validation,
+  --build, --build-cpp, and --build-lang validation.
+- Executable: m68k-amigaos-objdump reports "file format amiga" (Amiga HUNK).
+- FPU: 68040 disassembly contains a global fpu_scale function with fdmove.d and
+  fdmul.d instructions and FP0 register use. The CLI test requires a runtime
+  multiplication instruction rather than accepting only linked FPU runtime code.
+- Source package: tested with 7-Zip after creation; SHA256SUMS.txt lists the
+  top-level delivery artifacts.
+
+The complete test command in the original workspace was:
+  python src/AmiWork/tests/test_build.py
+
+Observed final suite results:
+  All AmiWork editor tests passed.
+  All AmiWork HTTP/GitHub parser tests passed.
+  All AmiWork archive tests passed.
+  All AmiWork build frontend tests passed.
+  All AmiWork CLI and executable tests passed.
+  All AmiWork test suites passed.
+
+GNU frontend availability
+-------------------------
+The separate AmigaPorts native GCC 16.2 distribution contains C, C++, and
+Objective-C frontends. It does not contain Objective-C++, Fortran, Ada, Go, D,
+Modula-2, COBOL, or Rust drivers in the inspected installation. AmiWork has a
+working command-line and graphical integration for those names, but each driver
+must be installed separately under GCC:bin before it can compile. No claim is
+made that those optional frontends have been built or run on AmigaOS.
+
+Not verified / target testing required
+--------------------------------------
+- Physical AGA 640x256 PAL high-resolution screen creation and palette output.
+- Picasso96/CyberGraphX behavior on a real RTG Workbench/public screen.
+- Mouse, keyboard, focus, screen switching, load/save, and other live UI events.
+- Live GitHub access through an Amiga TCP/IP stack and AmiSSL 6.x, including the
+  target's CA certificate configuration and private-repository authorization.
+- Invocation of native compiler programs through AmiWork on the target. The
+  command builders were tested; compiler execution was not tested in this app.
+- Performance and memory use with 512 MiB downloads/projects or 1 MiB documents.
+
+Install the normal vendor CPU-support libraries for instructions the 68040/68060
+leaves to software. A full FPU is required; 68EC040, 68LC040, and FPU-less 68060
+variants are not supported. The MMU is a hardware assumption; AmiWork does not
+install an MMU manager or provide virtual memory.
+
+Checkout is a default-branch ZIP snapshot, not a Git clone with history. Partial
+files can remain after failed downloads, compilation, or extraction. Review
+T:amiwork-build.log and the displayed status for target-side failures.
