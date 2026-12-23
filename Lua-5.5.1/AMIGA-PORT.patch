@@ -50,7 +50,11 @@
  #define LUA_USE_DLOPEN
  #endif
  
-+/* AmigaOS uses ISO C/libnix without POSIX, dlopen, or readline. */
++/*
++** AmigaOS uses ISO C/libnix without POSIX, dlopen, or readline.
++** LUA_USE_AMIGA is intentionally limited to portable, user-mode code so
++** the interpreter also runs on MMU-enabled 68040/68060 systems.
++*/
 +#if defined(LUA_USE_AMIGA)
 +#undef LUA_USE_POSIX
 +#undef LUA_USE_DLOPEN
