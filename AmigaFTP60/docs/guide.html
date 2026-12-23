@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AmigaFTP60 User Guide</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 19mm 19mm 19mm;
+    @top-center { content: string(doctitle); color: #607080; font: 8pt Arial, sans-serif; }
+    @bottom-center { content: counter(page); color: #607080; font: 8pt Arial, sans-serif; }
+  }
+  @page :first { margin: 0; @top-center { content: none; } @bottom-center { content: none; } }
+  @page cover { margin: 0; @top-center { content: none; } @bottom-center { content: none; } }
+  @page toc { @top-center { content: none; } @bottom-center { content: none; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #24313b;
+    font-size: 10.4pt;
+    line-height: 1.48;
+    text-align: justify;
+    text-align-last: left;
+    string-set: doctitle "AmigaFTP60 User Guide";
+    orphans: 2;
+    widows: 2;
+  }
+  .cover {
+    page: cover;
+    width: 210mm;
+    height: 297mm;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    background: #f8fbfc;
+    border-top: 18mm solid #173d52;
+    border-bottom: 8mm solid #173d52;
+  }
+  .cover:before {
+    content: "";
+    position: absolute;
+    left: 18mm;
+    top: 43mm;
+    width: 174mm;
+    height: 1.2mm;
+    background: #d4913a;
+  }
+  .cover:after {
+    content: "";
+    position: absolute;
+    right: 18mm;
+    bottom: 25mm;
+    width: 38mm;
+    height: 38mm;
+    border: 1.2mm solid #87a9b8;
+  }
+  .cover-content { position: absolute; left: 18mm; top: 61mm; width: 164mm; }
+  .cover-kicker { color: #527080; font-size: 10pt; letter-spacing: 2.2pt; text-transform: uppercase; margin-bottom: 12mm; }
+  .cover h1 { font-family: Georgia, serif; color: #173d52; font-size: 35pt; line-height: 1.08; margin: 0 0 7mm; }
+  .cover-subtitle { color: #375768; font-size: 16pt; line-height: 1.35; width: 135mm; margin-bottom: 16mm; }
+  .cover-rule { width: 29mm; height: 1.2mm; background: #d4913a; margin-bottom: 9mm; }
+  .cover-meta { color: #536a76; font-size: 11pt; line-height: 1.8; }
+  .cover-note { position: absolute; left: 18mm; bottom: 31mm; width: 112mm; color: #536a76; font-size: 9pt; line-height: 1.5; }
+  .toc-page { page: toc; page-break-after: always; padding-top: 8mm; }
+  .toc-page h1 { font-family: Georgia, serif; color: #173d52; font-size: 24pt; margin: 0 0 10mm; }
+  .toc { list-style: none; padding: 0; margin: 0; }
+  .toc li { margin: 0 0 3.5mm; border-bottom: 0.3pt dotted #8a9ba5; padding-bottom: 1.3mm; }
+  .toc a { color: #24313b; text-decoration: none; display: block; }
+  .toc a:after { content: target-counter(attr(href url), page); float: right; color: #527080; }
+  h1, h2, h3 { text-align: left; color: #173d52; page-break-after: avoid; }
+  h1 { font-family: Georgia, serif; font-size: 21pt; line-height: 1.2; margin: 0 0 5mm; padding-bottom: 2.5mm; border-bottom: 1.2pt solid #d4913a; }
+  h2 { font-size: 13.5pt; margin: 6mm 0 2.5mm; }
+  h3 { font-size: 11pt; margin: 4mm 0 2mm; }
+  p { margin: 0 0 3mm; }
+  ul, ol { margin: 1.5mm 0 3mm 5.5mm; padding-left: 4mm; }
+  li { margin-bottom: 1.2mm; }
+  .chapter { page-break-before: always; }
+  .lead { font-size: 11.2pt; color: #3e5663; margin-bottom: 5mm; }
+  .note, .warning, .algorithm {
+    page-break-inside: avoid;
+    margin: 4mm 0;
+    padding: 3mm 4mm;
+    background: #f5f7f8;
+    border-left: 2.5pt solid #527f95;
+  }
+  .warning { border-left-color: #b36a35; background: #fbf7f2; }
+  .note-title { font-weight: bold; color: #173d52; margin-bottom: 1mm; }
+  pre {
+    max-width: 100%;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    background: #f3f5f6;
+    border-left: 2pt solid #87a9b8;
+    padding: 3mm 3.5mm;
+    margin: 3mm 0 4mm;
+    font: 8.7pt/1.45 "Courier New", monospace;
+    text-align: left;
+    page-break-inside: avoid;
+  }
+  code { font-family: "Courier New", monospace; font-size: 0.91em; word-break: break-word; color: #173d52; }
+  table {
+    width: 100%;
+    max-width: 100%;
+    border-collapse: collapse;
+    margin: 3mm 0 5mm;
+    font-size: 8.9pt;
+    line-height: 1.35;
+    text-align: left;
+    border-top: 1.2pt solid #314c5d;
+    border-bottom: 1.2pt solid #314c5d;
+  }
+  thead { display: table-header-group; }
+  th { color: #173d52; font-weight: bold; border-bottom: 0.8pt solid #607d8c; padding: 2mm 2.2mm; vertical-align: bottom; }
+  td { padding: 1.8mm 2.2mm; border-bottom: 0.25pt solid #ccd5da; vertical-align: top; }
+  tbody tr:last-child td { border-bottom: none; }
+  tr { page-break-inside: avoid; }
+  caption { caption-side: top; text-align: left; color: #536a76; font-size: 8.5pt; padding-bottom: 1.5mm; }
+  caption:before { content: attr(data-label) "  "; font-weight: bold; color: #173d52; }
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: 1.6mm;
+    margin: 4mm 0;
+    page-break-inside: avoid;
+    text-align: center;
+  }
+  .flow .step {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0.6pt solid #7894a2;
+    background: #f5f8f9;
+    padding: 3mm 2mm;
+    font-size: 8.4pt;
+    color: #294657;
+  }
+  .flow .arrow { display: flex; align-items: center; color: #b27330; font-weight: bold; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; margin: 3mm 0; }
+  .two-col > div { border-top: 1.2pt solid #87a9b8; padding-top: 2.5mm; }
+  #interactive table, #server table { font-size: 8.2pt; line-height: 1.28; margin-bottom: 3mm; }
+  #interactive td, #interactive th, #server td, #server th { padding: 1.2mm 2mm; }
+  #server pre { padding: 2mm 3mm; margin: 2mm 0 3mm; }
+  .small { font-size: 8.7pt; color: #536a76; }
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { border-bottom: 0.25pt solid #d4dde1; padding: 1.8mm 0; }
+  .checklist li:before { content: "□"; margin-right: 2.5mm; color: #527f95; }
+  a { color: #173d52; word-break: break-all; }
+  .end { text-align: center; color: #607d8c; font-family: Georgia, serif; font-size: 12pt; margin-top: 9mm; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="cover-content">
+    <div class="cover-kicker">Classic Amiga Networking</div>
+    <h1>AmigaFTP60</h1>
+    <div class="cover-subtitle">User Guide for the 68060 FTP Client and Server</div>
+    <div class="cover-rule"></div>
+    <div class="cover-meta">
+      Version 1.0.0<br>
+      AmigaOS · C++ · bsdsocket.library<br>
+      December 2026
+    </div>
+  </div>
+  <div class="cover-note">Original application source, passive and active transfers, a root-confined server, and host-side protocol verification.</div>
+</div>
+
+<div class="toc-page">
+  <h1>Contents</h1>
+  <ul class="toc">
+    <li><a href="#getting-started">1. Getting started</a></li>
+    <li><a href="#client-quickstart">2. Client quick start</a></li>
+    <li><a href="#interactive">3. Interactive command reference</a></li>
+    <li><a href="#server">4. Running the FTP server</a></li>
+    <li><a href="#connections">5. Passive and active connections</a></li>
+    <li><a href="#files">6. File types and server operations</a></li>
+    <li><a href="#security">7. Security and operating limits</a></li>
+    <li><a href="#building">8. Building and code organization</a></li>
+    <li><a href="#testing">9. Verification and testing</a></li>
+    <li><a href="#troubleshooting">10. Troubleshooting and checklists</a></li>
+  </ul>
+  <div class="note" style="margin-top:12mm">
+    <div class="note-title">Before transferring Amiga files</div>
+    Use binary mode for executables, archives, images, audio, and disk images. ASCII mode is only for text and intentionally changes line endings.
+  </div>
+</div>
+
+<section class="chapter" id="getting-started">
+  <h1>1. Getting started</h1>
+  <p class="lead">AmigaFTP60 combines an FTP client and a single-session FTP server in one 68060 AmigaOS executable. It is operated from the Amiga Shell and communicates through <code>bsdsocket.library</code>.</p>
+
+  <h2>Requirements</h2>
+  <table>
+    <caption data-label="Table 1">Runtime requirements</caption>
+    <thead><tr><th>Item</th><th>Requirement</th></tr></thead>
+    <tbody>
+      <tr><td>Processor</td><td>Motorola 68060. No explicit 68881 FPU build option is used.</td></tr>
+      <tr><td>Operating system</td><td>Classic AmigaOS; AmigaOS 3.x is the intended environment.</td></tr>
+      <tr><td>Networking</td><td>A running TCP/IP stack with <code>bsdsocket.library</code>, such as Roadshow or a compatible AmiTCP-family stack.</td></tr>
+      <tr><td>Runtime library</td><td>No <code>ixemul.library</code>; the program is linked with libnix using <code>-noixemul</code>.</td></tr>
+      <tr><td>Memory</td><td>Space for the executable, C++ runtime, sockets, 16 KiB transfer buffers, and listings.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Install</h2>
+  <ol>
+    <li>Copy the <code>AmigaFTP60</code> executable to a directory in the Shell path, or note its full path.</li>
+    <li>Start and configure the Amiga TCP/IP stack. Confirm that another network program can reach the desired host.</li>
+    <li>Open an Amiga Shell and run <code>AmigaFTP60 help</code>.</li>
+    <li>For server use, create the directory that will become the FTP root. Keep private files outside that tree.</li>
+  </ol>
+  <pre>AmigaFTP60 help</pre>
+  <p>The program returns status 0 for success, 1 for a runtime or transfer failure, and 2 for invalid command-line usage or configuration.</p>
+
+  <div class="warning">
+    <div class="note-title">Plain FTP</div>
+    This program is not FTPS or SFTP. Credentials, commands, and data are not encrypted. Use a trusted network or a secure tunnel, and never expose a writable anonymous server to the public Internet.
+  </div>
+</section>
+
+<section class="chapter" id="client-quickstart">
+  <h1>2. Client quick start</h1>
+  <p class="lead">Use one-shot commands for scripts or the interactive client for exploration. Both default to passive data connections and binary transfers.</p>
+
+  <h2>One-shot download</h2>
+  <pre>AmigaFTP60 get 192.168.1.20 amiga secret pub/demo.lha DH0:Downloads/demo.lha</pre>
+  <p>The argument order is <code>HOST USER PASS REMOTE LOCAL</code>. Port 21 is used unless another port is appended.</p>
+
+  <h2>One-shot upload</h2>
+  <pre>AmigaFTP60 put 192.168.1.20 amiga secret DH0:demo.lha pub/demo.lha</pre>
+  <p>The argument order is <code>HOST USER PASS LOCAL REMOTE</code>. Add a port and a data mode when required:</p>
+  <pre>AmigaFTP60 get 192.168.1.20 amiga secret readme.txt RAM:readme.txt 2121 passive
+AmigaFTP60 put 192.168.1.20 amiga secret RAM:readme.txt readme.txt 2121 active</pre>
+
+  <h2>Interactive session</h2>
+  <pre>AmigaFTP60 client
+ftp[closed]&gt; login 192.168.1.20 amiga secret
+ftp&gt; binary
+ftp&gt; ls
+ftp&gt; get pub/demo.lha DH0:Downloads/demo.lha
+ftp&gt; put DH0:notes.txt notes.txt
+ftp&gt; quit</pre>
+  <p>You can also connect with <code>open HOST [PORT]</code> and then authenticate with <code>user NAME [PASSWORD]</code>. The <code>status</code> command shows whether the client is connected and which transfer settings are selected.</p>
+
+  <div class="flow">
+    <div class="step">Connect control port</div><div class="arrow">→</div>
+    <div class="step">USER and PASS</div><div class="arrow">→</div>
+    <div class="step">Select binary or ASCII</div><div class="arrow">→</div>
+    <div class="step">Transfer and read final reply</div>
+  </div>
+
+  <div class="note">
+    <div class="note-title">Password visibility</div>
+    The client masks PASS replies in its own console display, but a password supplied on a Shell command line may remain in command history or be visible to other tools. A server configuration file avoids placing the server password directly in the launch command; protect that file appropriately.
+  </div>
+</section>
+
+<section class="chapter" id="interactive">
+  <h1>3. Interactive command reference</h1>
+  <p class="lead">Start the shell with <code>AmigaFTP60 client</code>. The prompt reads <code>ftp&gt;</code> when connected and <code>ftp[closed]&gt;</code> otherwise.</p>
+  <table>
+    <caption data-label="Table 2">Connection and transfer commands</caption>
+    <thead><tr><th>Command</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>open HOST [PORT]</code></td><td>Connect and read the 220 greeting.</td></tr>
+      <tr><td><code>login HOST USER PASS [PORT]</code></td><td>Connect and authenticate.</td></tr>
+      <tr><td><code>user USER [PASS]</code></td><td>Authenticate the current connection.</td></tr>
+      <tr><td><code>passive</code></td><td>Use PASV for later transfers; default.</td></tr>
+      <tr><td><code>active</code></td><td>Use a local listener and PORT.</td></tr>
+      <tr><td><code>binary</code></td><td>Select unchanged <code>TYPE I</code> transfers; default.</td></tr>
+      <tr><td><code>ascii</code></td><td>Select text <code>TYPE A</code> transfers.</td></tr>
+      <tr><td><code>get REMOTE [LOCAL]</code></td><td>Download a file.</td></tr>
+      <tr><td><code>put LOCAL [REMOTE]</code></td><td>Upload a file.</td></tr>
+      <tr><td><code>append LOCAL [REMOTE]</code></td><td>Append to a remote file.</td></tr>
+      <tr><td><code>size REMOTE</code></td><td>Query and display file size.</td></tr>
+      <tr><td><code>status</code></td><td>Show connection and transfer settings.</td></tr>
+      <tr><td><code>close</code></td><td>Close the socket without sending QUIT.</td></tr>
+      <tr><td><code>quit</code>, <code>bye</code>, <code>exit</code></td><td>Send QUIT if connected and leave.</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <caption data-label="Table 3">Remote directory and raw commands</caption>
+    <thead><tr><th>Command</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>pwd</code></td><td>Print the remote working directory.</td></tr>
+      <tr><td><code>cd PATH</code>, <code>cdup</code></td><td>Change directory or move to its parent.</td></tr>
+      <tr><td><code>ls [PATH]</code>, <code>dir [PATH]</code></td><td>Detailed listing.</td></tr>
+      <tr><td><code>nlist [PATH]</code></td><td>Names-only listing.</td></tr>
+      <tr><td><code>delete REMOTE</code></td><td>Delete a file.</td></tr>
+      <tr><td><code>mkdir PATH</code></td><td>Create a directory.</td></tr>
+      <tr><td><code>rmdir PATH</code></td><td>Remove an empty directory.</td></tr>
+      <tr><td><code>rename FROM TO</code></td><td>Send RNFR followed by RNTO.</td></tr>
+      <tr><td><code>quote COMMAND</code></td><td>Send a raw FTP command.</td></tr>
+      <tr><td><code>help</code></td><td>Display the built-in command list.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">For unambiguous interactive parsing, avoid spaces in remote names. Commands such as <code>cd</code> and <code>quote</code> consume the remainder of the line; <code>get</code>, <code>put</code>, and <code>rename</code> use whitespace-separated arguments.</p>
+</section>
+
+<section class="chapter" id="server">
+  <h1>4. Running the FTP server</h1>
+  <p class="lead">The server exposes one AmigaDOS directory tree and handles one control session at a time. It supports both uploads and downloads, so choose the root and credentials carefully.</p>
+
+  <h2>Start from the Shell</h2>
+  <pre>AmigaFTP60 server ROOT=DH0:FTP USER=amiga PASS=change-me PORT=2121</pre>
+  <p>Connect an FTP client to the Amiga on port 2121. Use <code>PORT=21</code> if the standard FTP port is preferred and no other service occupies it. Press Ctrl+C to stop.</p>
+
+  <h2>Use a configuration file</h2>
+  <p>Copy <code>server.cfg.example</code> to <code>server.cfg</code>, change the values, and launch:</p>
+  <pre>AmigaFTP60 server CONFIG=server.cfg</pre>
+  <p>Additional command-line options override file values:</p>
+  <pre>AmigaFTP60 server CONFIG=server.cfg PORT=2122 TIMEOUT=600</pre>
+
+  <table>
+    <caption data-label="Table 4">Server configuration keys</caption>
+    <thead><tr><th>Key</th><th>Default</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>ROOT</code></td><td>Required</td><td>AmigaDOS directory exposed as virtual <code>/</code>.</td></tr>
+      <tr><td><code>USER</code></td><td>Required*</td><td>Case-sensitive account name.</td></tr>
+      <tr><td><code>PASS</code></td><td>Required*</td><td>Password. <code>PASS=</code> explicitly means empty.</td></tr>
+      <tr><td><code>PORT</code></td><td>2121</td><td>Control listen port.</td></tr>
+      <tr><td><code>BIND</code></td><td>0.0.0.0</td><td>Numeric IPv4 listen address.</td></tr>
+      <tr><td><code>ADVERTISE</code></td><td>Automatic</td><td>Address returned by PASV; mainly for NAT.</td></tr>
+      <tr><td><code>PASVMIN</code></td><td>50000</td><td>First passive port.</td></tr>
+      <tr><td><code>PASVMAX</code></td><td>50100</td><td>Last passive port.</td></tr>
+      <tr><td><code>ANONYMOUS</code></td><td>no</td><td>Permit user <code>anonymous</code> with any password.</td></tr>
+      <tr><td><code>TIMEOUT</code></td><td>300</td><td>Idle control timeout in seconds.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">* USER and PASS are not required when ANONYMOUS=yes. Anonymous users have the same read/write access as the configured account.</p>
+
+  <div class="warning">
+    <div class="note-title">NAT requires two forwarding ranges</div>
+    Forward the control port and the entire PASVMIN–PASVMAX range. Set ADVERTISE to the public IPv4 address. ADVERTISE changes the PASV reply only; it does not configure the router.
+  </div>
+</section>
+
+<section class="chapter" id="connections">
+  <h1>5. Passive and active connections</h1>
+  <p class="lead">FTP uses a control connection for commands and a separate data connection for every listing or file transfer. AmigaFTP60 supports IPv4 passive and active modes.</p>
+
+  <h2>Passive mode</h2>
+  <p>The client asks the server to listen, receives an address and port in the 227 reply, and connects to it. Passive mode is the default and is normally easiest through client-side NAT.</p>
+  <div class="flow">
+    <div class="step">PASV<br>227 reply</div><div class="arrow">→</div>
+    <div class="step">Client connects data port</div><div class="arrow">→</div>
+    <div class="step">RETR, STOR, or LIST<br>125/150</div><div class="arrow">→</div>
+    <div class="step">Data closes<br>226 final reply</div>
+  </div>
+  <p>On the AmigaFTP60 server, passive listeners bind to the local address used by the control connection. The server checks that the incoming data peer matches the control peer.</p>
+
+  <h2>Active mode</h2>
+  <p>The client opens an ephemeral listener and tells the server where to connect with PORT. Firewalls or NAT may block this inbound connection.</p>
+  <div class="flow">
+    <div class="step">Listen and send PORT</div><div class="arrow">→</div>
+    <div class="step">Transfer command<br>125/150</div><div class="arrow">→</div>
+    <div class="step">Server connects to client</div><div class="arrow">→</div>
+    <div class="step">Data closes<br>226 final reply</div>
+  </div>
+  <p>For anti-bounce protection, the AmigaFTP60 server accepts PORT only when it names the control connection’s IPv4 peer and an unprivileged port of 1024 or higher.</p>
+
+  <h2>Choosing a mode</h2>
+  <table>
+    <caption data-label="Table 5">Data-mode selection</caption>
+    <thead><tr><th>Situation</th><th>Try first</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Amiga client behind NAT</td><td>Passive</td><td>The Amiga makes both outbound connections.</td></tr>
+      <tr><td>Amiga server behind NAT</td><td>Passive with forwarding</td><td>Forward the control and passive ranges; set ADVERTISE.</td></tr>
+      <tr><td>Remote server requires PORT</td><td>Active</td><td>Allow the server to call back to the Amiga.</td></tr>
+      <tr><td>Passive address is unreachable</td><td>Active, or fix NAT</td><td>Check ADVERTISE and interface routing before retrying.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="chapter" id="files">
+  <h1>6. File types and server operations</h1>
+  <h2>Binary and ASCII</h2>
+  <div class="two-col">
+    <div><h3>Binary — TYPE I</h3><p>Copies bytes unchanged. Use it for LHA/ZIP archives, Amiga programs, pictures, sound, video, and disk images.</p></div>
+    <div><h3>ASCII — TYPE A</h3><p>Converts local LF to network CRLF on upload and network CRLF to local LF on download. Lone CR is also normalized. File sizes can change.</p></div>
+  </div>
+  <p>Conversion state is preserved across 16 KiB buffer boundaries, so a CRLF pair split between two reads is handled correctly.</p>
+
+  <h2>Supported server commands</h2>
+  <table>
+    <caption data-label="Table 6">FTP operations by category</caption>
+    <thead><tr><th>Category</th><th>Commands</th></tr></thead>
+    <tbody>
+      <tr><td>Session</td><td>USER, PASS, QUIT, NOOP, SYST, FEAT, HELP, CLNT, STAT</td></tr>
+      <tr><td>Navigation</td><td>PWD/XPWD, CWD/XCWD, CDUP/XCUP</td></tr>
+      <tr><td>Setup</td><td>PASV, PORT, TYPE A/I, STRU F, MODE S</td></tr>
+      <tr><td>Transfer</td><td>LIST, NLST, RETR, STOR, APPE</td></tr>
+      <tr><td>File management</td><td>DELE, MKD, RMD, RNFR/RNTO, SIZE, MDTM</td></tr>
+      <tr><td>Compatibility</td><td>ALLO is a no-op; ABOR resets prepared data state between commands</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Failure behavior</h2>
+  <ul>
+    <li>A failed client download removes the partial local destination.</li>
+    <li>A failed new server STOR removes the partial remote destination.</li>
+    <li>A failed APPE can leave appended data; inspect the file before retrying.</li>
+    <li>RMD removes only an empty directory. Recursive deletion is not implemented.</li>
+    <li>REST and resume are not implemented. Restart an interrupted transfer instead.</li>
+  </ul>
+  <div class="note"><div class="note-title">Large files</div>Classic AmigaDOS metadata and the program’s file-size interface are 32-bit. Treat files approaching 4 GiB as unsupported until tested with the target filesystem.</div>
+</section>
+
+<section class="chapter" id="security">
+  <h1>7. Security and operating limits</h1>
+  <p class="lead">The server is intended for controlled retrocomputing networks. Its safeguards reduce accidental exposure and common FTP redirection mistakes, but they do not make plain FTP suitable for hostile networks.</p>
+
+  <h2>Root confinement</h2>
+  <p>Clients see virtual paths beginning with <code>/</code>. Before every operation, the server normalizes the path and maps it below ROOT. Parent traversal is clamped at virtual root; volume/assign syntax, backslashes, control characters, and overlong components are rejected.</p>
+  <pre>ROOT = DH0:FTP
+Virtual /docs/a.txt -> DH0:FTP/docs/a.txt
+Virtual /../../a.txt -> DH0:FTP/a.txt</pre>
+
+  <h2>Data-peer checks</h2>
+  <ul>
+    <li>PORT cannot direct the server to a different IPv4 host.</li>
+    <li>PORT ports below 1024 are rejected.</li>
+    <li>A passive data connection must originate from the control peer.</li>
+  </ul>
+
+  <h2>Operational limits</h2>
+  <table>
+    <caption data-label="Table 7">Version 1.0.0 boundaries</caption>
+    <thead><tr><th>Area</th><th>Boundary</th></tr></thead>
+    <tbody>
+      <tr><td>Encryption</td><td>None; no AUTH TLS.</td></tr>
+      <tr><td>Address family</td><td>IPv4 only; no EPSV or IPv6.</td></tr>
+      <tr><td>Concurrency</td><td>One control session and one transfer at a time.</td></tr>
+      <tr><td>Access control</td><td>One configured account or anonymous; no read-only role.</td></tr>
+      <tr><td>Resume</td><td>No REST.</td></tr>
+      <tr><td>Client listing buffer</td><td>8 MiB maximum.</td></tr>
+      <tr><td>Interface</td><td>Shell only; no Workbench GUI or background queue.</td></tr>
+    </tbody>
+  </table>
+  <div class="warning"><div class="note-title">Writable anonymous access</div>ANONYMOUS=yes permits any password and still allows STOR, APPE, DELE, MKD, RMD, and rename under ROOT. Enable it only when that exact access is intended.</div>
+</section>
+
+<section class="chapter" id="building">
+  <h1>8. Building and code organization</h1>
+  <p class="lead">All application code was written for this project. The build uses an Amiga GCC C++17 toolchain, NDK headers, and libnix; no source from another FTP application is included.</p>
+
+  <h2>Cross-compile</h2>
+  <pre>make amiga</pre>
+  <p>If the compiler is not on PATH:</p>
+  <pre>make amiga CROSS_CXX=/opt/amiga/bin/m68k-amigaos-g++</pre>
+  <p>The tested compiler is AmigaDev GCC 16.2.1b, release 16.2-rc28. The principal target options are <code>-std=c++17 -Os -m68060</code>; the final link parameter is <code>-noixemul</code>.</p>
+
+  <h2>Source map</h2>
+  <table>
+    <caption data-label="Table 8">Modules and responsibilities</caption>
+    <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>main.cpp</code></td><td>CLI, server configuration, one-shot operations, interactive shell.</td></tr>
+      <tr><td><code>common.cpp</code></td><td>IPv4 and PORT/PASV tuples, strings, virtual-path validation.</td></tr>
+      <tr><td><code>net.cpp</code></td><td>Amiga/POSIX sockets, connect timeouts, readiness, cleanup.</td></tr>
+      <tr><td><code>files.cpp</code></td><td>AmigaDOS/POSIX metadata, directory enumeration, mutations.</td></tr>
+      <tr><td><code>transfer.cpp</code></td><td>Binary streams and stateful ASCII conversion.</td></tr>
+      <tr><td><code>client.cpp</code></td><td>Multiline replies, authentication, data setup, client commands.</td></tr>
+      <tr><td><code>server.cpp</code></td><td>Authentication, session state, FTP commands, data transfers.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Design notes</h2>
+  <p>The Amiga network path uses <code>WaitSelect</code>; the POSIX test path uses <code>select</code>. Amiga directory operations use <code>Lock</code>, <code>Examine</code>, and <code>ExNext</code>. These small conditional branches let the same FTP logic run during host tests without replacing its state machines.</p>
+  <p>The server is intentionally sequential. It does not spawn processes or threads, and it does not keep multiple transfer states alive at once.</p>
+</section>
+
+<section class="chapter" id="testing">
+  <h1>9. Verification and testing</h1>
+  <p class="lead">The project includes repeatable unit and integration tests. They exercise real control and data sockets using a host build of the same sources.</p>
+
+  <h2>Run the tests</h2>
+  <pre>make test</pre>
+  <p>A POSIX host, C++ compiler, and Python 3 are required. The Amiga executable itself is produced by <code>make amiga</code>.</p>
+
+  <h2>Covered behavior</h2>
+  <ul class="checklist">
+    <li>Virtual paths, traversal rejection, and Amiga volume-root mapping</li>
+    <li>PORT/PASV tuple parsing and malformed values</li>
+    <li>Passive binary upload and download</li>
+    <li>Active binary upload and download</li>
+    <li>ASCII upload, append, and download</li>
+    <li>Directory, rename, size, MDTM, listing, and NOOP commands</li>
+    <li>Root confinement and rejection of cross-host active PORT</li>
+  </ul>
+
+  <div class="note">
+    <div class="note-title">Validation boundary</div>
+    The supplied binary has been identified as an AmigaOS loadseg()ble Hunk executable, all host-side tests pass, and its help command launched successfully under vamos with 68K CPU emulation. Physical-Amiga testing and emulated network transfers were not available during production. Verify network operation on the target Amiga and TCP/IP stack before relying on it for valuable data.
+  </div>
+
+  <h2>Suggested first on-Amiga test</h2>
+  <ol>
+    <li>Start the TCP/IP stack and run <code>AmigaFTP60 help</code>.</li>
+    <li>Create a test-only server root containing disposable files.</li>
+    <li>Start the server on port 2121 with a non-production account.</li>
+    <li>Download a small binary file and compare its bytes and length.</li>
+    <li>Upload it under another name, then repeat in the other data mode.</li>
+    <li>Test an ASCII text file separately and confirm the expected line endings.</li>
+  </ol>
+</section>
+
+<section class="chapter" id="troubleshooting">
+  <h1>10. Troubleshooting and checklists</h1>
+  <table>
+    <caption data-label="Table 9">Common symptoms</caption>
+    <thead><tr><th>Symptom</th><th>Checks and remedy</th></tr></thead>
+    <tbody>
+      <tr><td>Cannot open <code>bsdsocket.library</code></td><td>Start the TCP/IP stack. Verify networking in another Amiga application.</td></tr>
+      <tr><td>Control connection times out</td><td>Check host name, IPv4 route, control port, and firewall.</td></tr>
+      <tr><td>Login fails</td><td>Check exact USER and PASS. USER is case-sensitive. Empty passwords require <code>PASS=</code>.</td></tr>
+      <tr><td>Passive transfer times out</td><td>Free the passive range; forward it through NAT; set ADVERTISE correctly.</td></tr>
+      <tr><td>Active transfer times out</td><td>Allow an inbound connection to the Amiga or switch to passive.</td></tr>
+      <tr><td>Text file changes length</td><td>Expected in ASCII mode. Use binary for non-text data.</td></tr>
+      <tr><td>RMD fails</td><td>Remove directory contents first; recursive deletion is unavailable.</td></tr>
+      <tr><td>PORT is rejected</td><td>Use the control peer address and port 1024 or higher, or use PASV.</td></tr>
+      <tr><td>Large listing fails</td><td>Reduce the listing size; the client holds at most 8 MiB.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Server launch checklist</h2>
+  <ul class="checklist">
+    <li>TCP/IP networking is running.</li>
+    <li>ROOT exists and contains only data intended for FTP access.</li>
+    <li>A non-empty, private password is configured.</li>
+    <li>Anonymous access is off unless deliberately required.</li>
+    <li>Control and passive ports are free and forwarded if needed.</li>
+    <li>A small disposable-file transfer has been tested in both directions.</li>
+  </ul>
+
+  <h2>Reference</h2>
+  <p><strong>Interactive:</strong> <code>AmigaFTP60 client</code><br>
+  <strong>Download:</strong> <code>AmigaFTP60 get HOST USER PASS REMOTE LOCAL [PORT] [MODE]</code><br>
+  <strong>Upload:</strong> <code>AmigaFTP60 put HOST USER PASS LOCAL REMOTE [PORT] [MODE]</code><br>
+  <strong>Server:</strong> <code>AmigaFTP60 server CONFIG=server.cfg</code></p>
+  <p class="small">MODE is <code>passive</code> or <code>active</code>. The default port is 21 for clients and 2121 for the server. See README.md for complete code and build details.</p>
+  <p class="end">AmigaFTP60 · Version 1.0.0</p>
+</section>
+
+</body>
+</html>
