@@ -1,0 +1,158 @@
+--- a/Makefile
++++ b/Makefile
+@@ -36,7 +36,7 @@
+ # == END OF USER SETTINGS -- NO NEED TO CHANGE ANYTHING BELOW THIS LINE =======
+ 
+ # Convenience platforms targets.
+-PLATS= guess aix bsd c89 freebsd generic ios linux linux-readline macosx mingw posix solaris
++PLATS= guess aix amiga bsd c89 freebsd generic ios linux linux-readline macosx mingw posix solaris
+ 
+ # What to install.
+ TO_BIN= lua luac
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -25,12 +25,17 @@
+ MYLIBS=
+ MYOBJS=
+ 
++# AmigaOS cross-toolchain (override these on the make command line if needed).
++AMIGA_CC= m68k-amigaos-gcc
++AMIGA_AR= m68k-amigaos-ar
++AMIGA_RANLIB= m68k-amigaos-ranlib
++
+ # Special flags for compiler modules; -Os reduces code size.
+ CMCFLAGS= 
+ 
+ # == END OF USER SETTINGS -- NO NEED TO CHANGE ANYTHING BELOW THIS LINE =======
+ 
+-PLATS= guess aix bsd c89 freebsd generic ios linux linux-readline macosx mingw posix solaris
++PLATS= guess aix amiga bsd c89 freebsd generic ios linux linux-readline macosx mingw posix solaris
+ 
+ LUA_A=	liblua.a
+ CORE_O=	lapi.o lcode.o lctype.o ldebug.o ldo.o ldump.o lfunc.o lgc.o llex.o lmem.o lobject.o lopcodes.o lparser.o lstate.o lstring.o ltable.o ltm.o lundump.o lvm.o lzio.o
+@@ -101,6 +106,13 @@
+ AIX aix:
+ 	$(MAKE) $(ALL) CC="xlc" CFLAGS="-O2 -DLUA_USE_POSIX -DLUA_USE_DLOPEN" SYSLIBS="-ldl" SYSLDFLAGS="-brtl -bexpall"
+ 
++amiga:
++	$(MAKE) all \
++	  CC="$(AMIGA_CC) -std=gnu99 -noixemul" \
++	  CFLAGS="-O2 -Wall -Wextra -m68040 -m68881 -fno-strict-aliasing -DLUA_USE_AMIGA" \
++	  LDFLAGS="-m68040 -m68881 -noixemul" \
++	  LIBS="-lm" AR="$(AMIGA_AR) rcu" RANLIB="$(AMIGA_RANLIB)"
++
+ bsd:
+ 	$(MAKE) $(ALL) SYSCFLAGS="-DLUA_USE_POSIX -DLUA_USE_DLOPEN" SYSLIBS="-Wl,-E"
+ 
+--- a/src/luaconf.h
++++ b/src/luaconf.h
+@@ -88,6 +88,17 @@
+ #define LUA_USE_DLOPEN
+ #endif
+ 
++/* AmigaOS uses ISO C/libnix without POSIX, dlopen, or readline. */
++#if defined(LUA_USE_AMIGA)
++#undef LUA_USE_POSIX
++#undef LUA_USE_DLOPEN
++#undef LUA_USE_READLINE
++#endif
++
+ 
+ #if defined(LUA_USE_C89) && defined(LUA_USE_POSIX)
+ #error "POSIX is not compatible with C89"
+@@ -241,21 +252,37 @@
+ 
+ #else			/* }{ */
+ 
++#if defined(LUA_USE_AMIGA)
++#define LUA_ROOT	"PROGDIR:"
++#define LUA_LDIR	LUA_ROOT "lua/" LUA_VDIR "/"
++#define LUA_CDIR	LUA_ROOT "lua/" LUA_VDIR "/"
++#else
+ #define LUA_ROOT	"/usr/local/"
+ #define LUA_LDIR	LUA_ROOT "share/lua/" LUA_VDIR "/"
+ #define LUA_CDIR	LUA_ROOT "lib/lua/" LUA_VDIR "/"
++#endif
+ 
+ #if !defined(LUA_PATH_DEFAULT)
++#if defined(LUA_USE_AMIGA)
++#define LUA_PATH_DEFAULT  \
++		LUA_LDIR "?.lua;"  LUA_LDIR "?/init.lua;" \
++		"?.lua;" "?/init.lua"
++#else
+ #define LUA_PATH_DEFAULT  \
+ 		LUA_LDIR "?.lua;"  LUA_LDIR "?/init.lua;" \
+ 		LUA_CDIR "?.lua;"  LUA_CDIR "?/init.lua;" \
+ 		"./?.lua;" "./?/init.lua"
+ #endif
++#endif
+ 
+ #if !defined(LUA_CPATH_DEFAULT)
++#if defined(LUA_USE_AMIGA)
++#define LUA_CPATH_DEFAULT	""  /* dynamic C modules are not supported */
++#else
+ #define LUA_CPATH_DEFAULT \
+ 		LUA_CDIR "?.so;" LUA_CDIR "loadall.so;" "./?.so"
+ #endif
++#endif
+ 
+ #endif			/* } */
+ 
+--- a/src/lua.c
++++ b/src/lua.c
+@@ -22,6 +22,12 @@
+ #include "llimits.h"
+ 
+ 
++#if defined(LUA_USE_AMIGA)
++/* libnix stack cookie: deep parser/compiler recursion needs extra stack. */
++const char stack_size[] = "$STACK:262144";
++#endif
++
++
+ #if !defined(LUA_PROGNAME)
+ #define LUA_PROGNAME		"lua"
+ #endif
+--- a/src/luac.c
++++ b/src/luac.c
+@@ -26,6 +26,10 @@
+ #include "lstate.h"
+ #include "lundump.h"
+ 
++#if defined(LUA_USE_AMIGA)
++const char stack_size[] = "$STACK:262144";
++#endif
++
+ static void PrintFunction(const Proto* f, int full);
+ #define luaU_print	PrintFunction
+ 
+--- a/src/lauxlib.c
++++ b/src/lauxlib.c
+@@ -831,7 +831,12 @@
+   else {
+     lua_pushfstring(L, "@%s", filename);
+     errno = 0;
++#if defined(LUA_USE_AMIGA)
++    /* Amiga text and binary files are identical; avoid libnix freopen. */
++    lf.f = fopen(filename, "rb");
++#else
+     lf.f = fopen(filename, "r");
++#endif
+     if (lf.f == NULL) return errfile(L, "open", fnameindex);
+   }
+   lf.n = 0;
+@@ -839,12 +844,14 @@
+     lf.buff[lf.n++] = '\n';  /* add newline to correct line numbers */
+   if (c == LUA_SIGNATURE[0]) {  /* binary file? */
+     lf.n = 0;  /* remove possible newline */
++#if !defined(LUA_USE_AMIGA)
+     if (filename) {  /* "real" file? */
+       errno = 0;
+       lf.f = freopen(filename, "rb", lf.f);  /* reopen in binary mode */
+       if (lf.f == NULL) return errfile(L, "reopen", fnameindex);
+       skipcomment(lf.f, &c);  /* re-read initial portion */
+     }
++#endif
+   }
+   if (c != EOF)
+     lf.buff[lf.n++] = cast_char(c);  /* 'c' is the first character */
