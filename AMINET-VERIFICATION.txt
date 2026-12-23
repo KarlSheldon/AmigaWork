@@ -1,0 +1,71 @@
+AmiNet delivery verification
+===========================
+
+Target
+------
+AmigaOS 3.1; Motorola 68040 or 68060. AmiTelnet, the AmiJS launcher, and
+AmiJS.soft.exe use -m68040 -msoft-float -noixemul. AmiJS.fpu.exe uses
+-m68040 -m68881 -noixemul. The AmiJS launcher selects the FPU engine when
+Exec reports an FPU and otherwise selects the software-float engine.
+
+Host tools
+----------
+Cross-compiler: AmigaDev 16.2-rc28, GCC 16.2.1b 20261010182711.
+Runtime test system: volamos 0.28.0 on Windows.
+
+AmiTelnet
+---------
+Passed on the delivered executable:
+- Telnet protocol unit tests, including fragmented negotiation and IAC escaping.
+- Command-line help, version, and argument-validation tests.
+- Loopback TCP integration under the 68040 profile with sanitization.
+- ECHO, suppress-go-ahead, TTYPE/ANSI, and 80x24 NAWS negotiation.
+- Redirected console input and data received from the server.
+
+The network test uses an AmigaDOS Execute redirection helper because volamos
+0.28.0 does not correctly report host-pipe readiness through WaitForChar.
+
+AmiJS
+-----
+MuJS commit a968144dcf3516635e3cb02d1849ccb4401d3668, unmodified.
+Both packaged engines passed arithmetic, non-integral division, strings,
+arrays, objects, closures, exceptions, JSON, regular expressions, square-root,
+and transcendental-math tests. The software engine was tested on 68ec040;
+the FPU engine was tested on 68040 with FPSP support. Launcher FPU selection,
+quoted argument forwarding, and exit-status propagation passed.
+
+Disassembly contains FPU register/instruction use in AmiJS.fpu.exe and none
+in AmiJS.soft.exe. The standalone executables are Amiga HUNK format. Generic
+objdump architecture labels alone are not evidence of 68040 code generation;
+the compiler options and runtime CPU-profile tests provide that verification.
+
+Native GCC
+----------
+The delivered native distribution is the official AmigaPorts release
+v16.2-rc28 (compiler version 16.2.1b), not a PC cross-compiler. The automated
+harness passed on the extracted/repaired tree: gcc --version, native C compile
+and execution, native C++ compile and execution, and native -m68040 -m68881
+compile and execution. C++ testing used 512 MB emulator RAM and an 8 MB stack.
+
+The official LHA remains byte-identical to upstream:
+  dd5394c6a32bd4da931571a5530e237cb843c60b1749bf090b5e524fa126d719
+Two upstream socket-library members are defective. Replacements from the same
+release's Windows cross-toolchain are supplied separately under fixes/; their
+hashes are recorded in fixes/SHA256SUMS.txt and were rechecked locally.
+
+Source archives
+---------------
+AmiTelnet-source.zip, AmiJS-source.zip, and GCC-Native-source.zip all passed
+7-Zip integrity tests. The GCC archive contains 212,371 files and includes
+release-tagged module sources and dependency archives; module revisions and
+published dependency hashes were verified during acquisition.
+
+Scope and limitations
+---------------------
+These results are from emulation, not physical Amiga hardware. Real-hardware
+TCP/IP stacks, console handlers, accelerator CPU-support libraries, memory
+limits, and FPU support packages can differ. Install the normal 68040/68060
+CPU support library for instructions those processors leave to software.
+Real-hardware validation remains necessary before production use.
+
+SHA256SUMS.txt covers the delivered files except the checksum file itself.

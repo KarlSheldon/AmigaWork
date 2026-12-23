@@ -1,0 +1,17 @@
+Short: 	CAMD developer kit for MorphOS
+Version: 37.1
+Url: http://aminet.net/dev/c/camd-morphos-dev.lha
+Sha256: 22e8d5a72e9f9dbdb271538d767c75a25be21a722d6104bb2df3c395f687909d
+
+patch : camd_lib.fd.diff
+
+camd/clib/camd_protos.h
+camd/fd/camd_lib.fd = camd.fd
+camd/midi/camd.h
+camd/midi/camdbase.h
+camd/midi/mididefs.h
+camd/midi/midiprefs.h
+
+fd2sfd : camd.fd clib/camd_protos.h
+sfdc : camd.sfd
+stubs : camd.sfd

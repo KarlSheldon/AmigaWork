@@ -1,0 +1,22 @@
+AmiJS source manifest
+=====================
+
+Engine: MuJS
+Upstream: https://github.com/ArtifexSoftware/mujs.git
+Pinned commit: a968144dcf3516635e3cb02d1849ccb4401d3668
+Commit date: 2026-11-23T16:04:00+01:00
+License: ISC (mujs/COPYING)
+Local engine modifications: none
+
+Amiga launcher and build/test support: MIT (LICENSE)
+Target: AmigaOS 3.1, m68040, m68k-amigaos GCC, libnix (-noixemul)
+Cross-compiler: AmigaDev 16.2-rc28; GCC 16.2.1b 20261010182711
+
+Build variants:
+  AmiJS.soft.exe: -m68040 -msoft-float
+  AmiJS.fpu.exe:  -m68040 -m68881
+  AmiJS.exe:      -m68040 -msoft-float
+
+The source archive omits Git metadata and generated build outputs. Generated
+MuJS headers and one.c are retained so a host Makefile/code generator is not
+required. Run build.sh with an m68k-amigaos-gcc cross-toolchain on PATH.

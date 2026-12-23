@@ -1,0 +1,13 @@
+/build*
+projects
+/download/
+/output/
+*.log
+*.summary.txt
+.lock
+.vscode
+.DS_Store
+.repos*
+.manifest
+result
+result-*

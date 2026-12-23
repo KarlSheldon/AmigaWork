@@ -1,0 +1,15 @@
+Official native GCC archive
+===========================
+
+URL:
+https://github.com/AmigaPorts/m68k-amigaos-gcc/releases/download/v16.2-rc28/m68k-amigaos-gcc-16.2-rc28-m68k-amigaos.lha
+
+SHA-256:
+dd5394c6a32bd4da931571a5530e237cb843c60b1749bf090b5e524fa126d719
+
+Size: 113709153 bytes
+
+The delivered .lha is byte-for-byte identical to this official release.
+Two libsocket.a members in that release fail CRC checks. Verified replacement
+files are supplied separately in fixes/; the archive itself has not been
+silently modified. See README.md for installation and repair instructions.

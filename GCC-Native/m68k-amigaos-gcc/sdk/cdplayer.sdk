@@ -1,0 +1,17 @@
+Short: 	Library to play audio from scsi-cdrom
+Version: 37
+Url: http://aminet.net/dev/misc/CDPlayerlib37.lha
+Sha256: fd51d757947a8a3eac62b526f9abc475308f674ff19315055dfbc3162e6bdeec
+
+patch : cdplayer.fd.diff
+patch : cdplayer_protos.h.diff
+
+cdplayer.library/include/clib/cdplayer_protos.h
+cdplayer.library/include/fd/cdplayer.fd
+cdplayer.library/include/libraries/cdplayer.h
+cdplayer.library/docs/cdplayer.dok = cdplayer.doc	
+cdplayer.library/docs/cdplayer.guide
+
+fd2sfd : cdplayer.fd clib/cdplayer_protos.h
+sfdc : cdplayer.sfd
+stubs : cdplayer.sfd

@@ -1,0 +1,872 @@
+# Builds and tests the whole toolchain, for a ci-* label on a pull request
+# here or in a module repository (its ci-label.yml), a /ci comment
+# (ci-command.yml), a dispatch, or a release (release.yml).  How to use it,
+# with the labels and what they build: doc/ci.md.
+
+name: Bootstrap toolchain
+
+on:
+  workflow_dispatch:
+    inputs:
+      gcc_version:
+        description: gcc version to build (branch amiga<version>)
+        default: "16.2"
+        required: true
+      run_testsuite:
+        description: run the gcc testsuite under the simulator
+        type: boolean
+        default: false
+      run_cxx_testsuite:
+        description: run the g++ testsuite under the simulator (slow)
+        type: boolean
+        default: false
+      simulator:
+        description: "simulator for the target testsuite: volamos or vamos"
+        default: volamos
+      amitools_git:
+        description: pip source for amitools (only used with simulator=vamos)
+        default: git+https://github.com/AmigaPorts/amitools.git
+      runner:
+        description: runner label (e.g. papert for self-hosted)
+        default: ubuntu-24.04
+      repos:
+        description: "module overrides, space separated: sfdc=branch or sfdc=URL#branch"
+        default: ""
+      tag:
+        description: "release tag: build every module at m68k-amigaos-gcc-<tag> instead of its branch"
+        default: ""
+      build_hosted:
+        description: build AmigaOS and MinGW hosted toolchains
+        type: boolean
+        default: true
+      make_args:
+        description: "make targets to run instead of the default build and tests, e.g. check-gcc-c board=volamos/-mcrt=newlib"
+        default: ""
+  # same inputs again: workflow_call, used by release.yml, does not
+  # share the workflow_dispatch input declarations
+  workflow_call:
+    inputs:
+      gcc_version:
+        type: string
+        default: "16.2"
+      run_testsuite:
+        type: boolean
+        default: false
+      run_cxx_testsuite:
+        type: boolean
+        default: false
+      simulator:
+        type: string
+        default: volamos
+      amitools_git:
+        type: string
+        default: git+https://github.com/AmigaPorts/amitools.git
+      # empty, so a module repo's ci-* label picks the runner as here
+      runner:
+        type: string
+        default: ""
+      repos:
+        type: string
+        default: ""
+      tag:
+        type: string
+        default: ""
+      build_hosted:
+        type: boolean
+        default: true
+      # a module repo's own CI calls this workflow to build its PR: it
+      # points checkout_repo/checkout_ref at this build tree (instead of
+      # the caller) and names the module in repos. Empty for every other
+      # trigger, where checkout falls back to this repo at the event ref.
+      checkout_repo:
+        type: string
+        default: ""
+      checkout_ref:
+        type: string
+        default: ""
+      # the ci-* label to build, as if the pull request had been labelled
+      # with it: set by ci-command.yml for a /ci comment
+      ci_label:
+        type: string
+        default: ""
+      # make arguments to run instead of the tests a label picks: the
+      # targets build what they need.  From /ci ... make ..., or a dispatch
+      make_args:
+        type: string
+        default: ""
+  # the ci-* labels in the refs job below; doc/ci.md describes them
+  pull_request:
+    types: [labeled]
+
+jobs:
+  # What to build is decided once, here, and shared as the .repos of the
+  # build jobs below: each runs on its own runner with its own checkout, and
+  # a module branch could move between them.  A release pins every module to
+  # the tag that release-tag made in it, named after this repository's; a
+  # module without the tag fails the clone.
+  # The ci-* label, from the pull request event or a /ci comment, is
+  # resolved here too, and the jobs below read it as needs.refs.outputs.label:
+  # empty for a dispatch or a release, which build everything.  An unknown
+  # label (any other label put on a pull request) builds nothing.
+  # ci-command.yml takes its /ci targets from the double-quoted ci- labels
+  # here, on master: keep every other ci- name in this file unquoted.
+  refs:
+    name: Select module refs
+    if: >-
+      (inputs.ci_label || github.event.label.name) == '' ||
+      contains(fromJSON('[
+                 "ci-linux",
+                 "ci-linux-x86",
+                 "ci-linux-arm",
+                 "ci-macos",
+                 "ci-amigaos",
+                 "ci-mingw",
+                 "ci-check-c",
+                 "ci-check-c-fpu",
+                 "ci-check-c-ixemul",
+                 "ci-check-c++",
+                 "ci-check-c++-baserel32",
+                 "ci-check-c-newlib",
+                 "ci-check-c++-newlib",
+                 "ci-check-newlib",
+                 "ci-check-threads"
+               ]'),
+               inputs.ci_label || github.event.label.name)
+    runs-on: ubuntu-24.04
+    # the ref the jobs below check out: a pull request builds GitHub's
+    # merge of it into its base, refs/pull/N/merge, which is the event's
+    # own ref for a label here and checkout_ref for a /ci comment
+    outputs:
+      label: ${{ inputs.ci_label || github.event.label.name }}
+      checkout_ref: ${{ inputs.checkout_ref || github.ref }}
+      # the pull request heads the pending status went to, if any
+      pr_heads: ${{ steps.pr-status.outputs.heads }}
+    env:
+      GCC_VER: ${{ inputs.gcc_version || '16.2' }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.checkout_repo }}
+          ref: ${{ inputs.checkout_ref }}
+
+      - name: Record what is built
+        run: echo "Building $(git log -1 --format='%h %s')" >> "$GITHUB_STEP_SUMMARY"
+
+      # a dispatch shows as a check on the module pull requests it builds,
+      # and on this repository's own when it runs on one's branch; pr_status,
+      # the last job, reports how it ended
+      - name: Report the run on the pull requests
+        id: pr-status
+        if: github.event_name == 'workflow_dispatch' && github.repository == 'AmigaPorts/m68k-amigaos-gcc'
+        env:
+          REPOS: ${{ inputs.repos }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          MAKE_ARGS: ${{ inputs.make_args }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ secrets.PR_STATUS_TOKEN }}
+        run: .github/scripts/pr-status.sh pending
+
+
+      - name: Pin the module refs
+        run: |
+          if [ -z "$TAG" ]; then
+            make branch branch=amiga$GCC_VER mod=gcc
+          else
+            make v ref=m68k-amigaos-gcc-$TAG
+          fi
+          cat .repos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: module-refs
+          path: .repos
+          include-hidden-files: true
+
+  build:
+    # each ci-* label starts its own run of this job: name it after the
+    # label, or a PR's checks list keeps only the latest of them
+    name: build (${{ needs.refs.outputs.label || github.event_name }}${{ inputs.make_args != '' && format(' make {0}', inputs.make_args) || '' }})
+    needs: refs
+    outputs:
+      package_filename: ${{ steps.package.outputs.filename }}
+    # every label but ci-mingw, which cross-builds from a container
+    if: needs.refs.outputs.label != 'ci-mingw'
+    # the testsuites run on arm64, whose 4 vCPUs build and test faster
+    runs-on: >-
+      ${{ inputs.runner
+          || (needs.refs.outputs.label == 'ci-macos' && 'macos-15')
+          || (needs.refs.outputs.label == 'ci-linux' && 'ubuntu-24.04-arm')
+          || (needs.refs.outputs.label == 'ci-linux-arm' && 'ubuntu-24.04-arm')
+          || (startsWith(needs.refs.outputs.label, 'ci-check') && 'ubuntu-24.04-arm')
+          || 'ubuntu-24.04' }}
+    timeout-minutes: 300
+    env:
+      # What the job runs, as make arguments: a /ci comment's or a
+      # dispatch's, else the label's, else (a release, a dispatch without
+      # them, and the platform labels) the whole distribution and the fast
+      # tests, or make check with run_testsuite.  The gcc testsuites run on
+      # volamos, or on vamos for comparison (simulator=vamos)
+      SIMULATOR: ${{ inputs.simulator || 'volamos' }}
+      MAKE_ARGS: >-
+        ${{ inputs.make_args
+            || needs.refs.outputs.label == 'ci-check-c' && 'check-gcc-c'
+            || needs.refs.outputs.label == 'ci-check-c-fpu' && 'check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881'
+            || needs.refs.outputs.label == 'ci-check-c-ixemul' && 'check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881'
+            || needs.refs.outputs.label == 'ci-check-c-newlib' && 'check-gcc-c board=volamos/-mcrt=newlib'
+            || needs.refs.outputs.label == 'ci-check-c++' && 'check-gcc-c++'
+            || needs.refs.outputs.label == 'ci-check-c++-baserel32' && 'check-gcc-c++ board=volamos/-mcrt=nix20/-m68020-60/-fbaserel32'
+            || needs.refs.outputs.label == 'ci-check-c++-newlib' && 'check-gcc-c++ board=volamos/-mcrt=newlib'
+            || needs.refs.outputs.label == 'ci-check-newlib' && 'check-newlib'
+            || needs.refs.outputs.label == 'ci-check-threads' && 'check-gcc-amigaos check-libnix check-libpthread check-newlib'
+            || format('all-dist package check-gdb-libpython {0}{1}{2}',
+                      inputs.run_testsuite && 'check' || 'check-fast',
+                      inputs.run_cxx_testsuite && ' check-gcc-c++' || '',
+                      (inputs.simulator || 'volamos') == 'vamos' && ' board=vamos' || '') }}
+      AMITOOLS_GIT: ${{ inputs.amitools_git || 'git+https://github.com/AmigaPorts/amitools.git' }}
+      # not GCC_VERSION: the Makefile reads that from gcc's BASE-VER
+      # (16.2.1b) and derives the lib/gcc/<target>/<version> directory (16)
+      GCC_VER: ${{ inputs.gcc_version || '16.2' }}
+      # mirrors to try, in order, before aminet.net itself; see
+      # https://wiki.aminet.net/Mirrors (some serve the tree under /aminet)
+      AMINET_MIRROR: http://us4.aminet.net/aminet http://de4.aminet.net
+    steps:
+      # empty repository/ref check out this repo at the triggering event's
+      # ref (the normal PR, dispatch and release paths); a module caller
+      # overrides them to build this tree with its module swapped in
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.checkout_repo }}
+          ref: ${{ needs.refs.outputs.checkout_ref }}
+          # the Makefile stamps the tools with git describe --tags
+          fetch-depth: 0
+
+
+      # PREFIX reaches every make invocation through the environment
+      - name: Set prefix
+        run: echo "PREFIX=$HOME/m68k-amigaos-gcc-$GCC_VER" >> $GITHUB_ENV
+
+      - name: Install build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # The runner image ships Google Chrome and its apt repository,
+          # which nothing here uses; while Google republishes it, its index
+          # fails the hash check and takes apt-get update down with it.
+          sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential ca-certificates ccache curl flex \
+            gettext git rsync xz-utils
+          echo /usr/lib/ccache >> $GITHUB_PATH
+
+      # Apple ships old or BSD versions of most build tools; put the brew
+      # GNU ones first on PATH under their plain names (gnubin) so the
+      # build machinery does not need BSD workarounds
+      - name: Install build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install bison ccache coreutils flex gettext \
+            gnu-sed gnu-tar grep make xz
+          echo "$(brew --prefix ccache)/libexec" >> $GITHUB_PATH
+          echo "$(brew --prefix bison)/bin" >> $GITHUB_PATH
+          echo "$(brew --prefix flex)/bin" >> $GITHUB_PATH
+          for pkg in coreutils gnu-sed gnu-tar grep make; do
+            echo "$(brew --prefix $pkg)/libexec/gnubin" >> $GITHUB_PATH
+          done
+
+      # runners of one label differ in CPU, so record it to compare timings
+      - name: Set build parallelism
+        run: |
+          nproc=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+          echo "NPROC=$nproc" >> $GITHUB_ENV
+          cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name: *//p' | head -1)
+          cpu=${cpu:-$(sysctl -n machdep.cpu.brand_string 2>/dev/null)}
+          echo "CPU: $cpu, $nproc vCPUs" | tee -a $GITHUB_STEP_SUMMARY
+
+      # ccache for the host compiles of binutils and gcc, through the
+      # wrappers the install steps put first on PATH.  The key is unique per
+      # run, so every run saves its cache; the prefix restores the newest
+      # one.  Runs on a branch can restore the caches of master's runs.
+      - name: Set up ccache
+        run: |
+          echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
+          # each run saves its own, and a repository keeps 10 GB of caches
+          echo "CCACHE_MAXSIZE=1G" >> $GITHUB_ENV
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> $GITHUB_ENV
+          # by content: each build makes the same compilers afresh
+          echo "CCACHE_COMPILERCHECK=content" >> $GITHUB_ENV
+
+      - name: Restore ccache
+        uses: actions/cache@v6
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.GCC_VER }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.GCC_VER }}-
+
+      - name: Download the module refs
+        uses: actions/download-artifact@v8
+        with:
+          name: module-refs
+
+      # build with a pull request from another module's repo: each word in
+      # repos is module=branch, or module=URL#branch for a fork
+      - name: Override module repos
+        if: inputs.repos != ''
+        env:
+          REPOS: ${{ inputs.repos }}
+        run: .github/scripts/override-repos.sh
+
+      - name: Fetch sources
+        run: make update
+
+      # provenance for the whole build, independent of the testsuite
+      - name: Record module revisions
+        run: scripts/manifest --markdown >> $GITHUB_STEP_SUMMARY
+
+      # /ci make runs reuse the toolchain a run with the same Makefile,
+      # patches and thread model built, and rebuild only the modules whose
+      # commit changed: see .github/scripts/toolchain-cache.sh.  The Makefile
+      # refuses a tree built with another THREADS.  Releases and the default
+      # runs always build from scratch.
+      - name: Toolchain cache key
+        id: tc
+        if: inputs.make_args != '' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          echo "build=$(make -s print-BUILD)" >> $GITHUB_OUTPUT
+          threads=$(make -s print-THREADS $(printf '%s\n' $MAKE_ARGS | grep '^THREADS='))
+          echo "prefix=toolchain-${{ runner.os }}-${{ runner.arch }}-$GCC_VER-$threads-${{ hashFiles('Makefile', 'patches/**', 'default-archives', '.github/workflows/toolchain.yml', '.github/scripts/toolchain-cache.sh') }}-" >> $GITHUB_OUTPUT
+          echo "modules=$(scripts/manifest | awk 'NR > 1 { print $1, $2, $3 }' | sha256sum | cut -c1-16)" >> $GITHUB_OUTPUT
+
+      # with the downloaded archives and the trees unpacked from them, which
+      # would otherwise come back newer than the build and rebuild the NDK's
+      # dependents: newlib, libnix, libgcc
+      - name: Restore the toolchain
+        id: tc-restore
+        if: steps.tc.outputs.prefix
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ steps.tc.outputs.build }}
+            ${{ env.PREFIX }}
+            download
+            projects/NDK*
+            projects/gmp-*
+            projects/mpc-*
+            projects/mpfr-*
+          key: ${{ steps.tc.outputs.prefix }}${{ steps.tc.outputs.modules }}
+          restore-keys: ${{ steps.tc.outputs.prefix }}
+
+      - name: Reuse the restored toolchain
+        if: steps.tc-restore.outputs.cache-matched-key != ''
+        run: .github/scripts/toolchain-cache.sh prepare "${{ steps.tc.outputs.build }}" "$PREFIX" download projects/NDK* projects/gmp-* projects/mpc-* projects/mpfr-*
+
+      # the restored stamps hide changes from MIN_IF_MISSING, so build min
+      # explicitly: nothing on an exact hit, the changed modules otherwise.
+      # With the make arguments' variables, as the targets below: a THREADS
+      # there configures gcc, which this builds and the cache keeps.
+      - name: make min
+        if: steps.tc.outputs.prefix
+        run: |
+          vars=()
+          while IFS= read -r w; do
+            case $w in *=*) vars+=("$w") ;; esac
+          done < <(python3 -c 'import shlex, sys; [print(w) for w in shlex.split(sys.argv[1])]' "$MAKE_ARGS")
+          make -j $NPROC min ${vars[@]+"${vars[@]}"}
+
+      - name: Save the toolchain
+        if: steps.tc.outputs.prefix && steps.tc-restore.outputs.cache-hit != 'true'
+        run: .github/scripts/toolchain-cache.sh record "${{ steps.tc.outputs.build }}"
+
+      - name: Upload the toolchain to the cache
+        if: steps.tc.outputs.prefix && steps.tc-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ steps.tc.outputs.build }}
+            ${{ env.PREFIX }}
+            download
+            projects/NDK*
+            projects/gmp-*
+            projects/mpc-*
+            projects/mpfr-*
+          key: ${{ steps.tc.outputs.prefix }}${{ steps.tc.outputs.modules }}
+
+      - name: Install testsuite dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends dejagnu shellcheck
+
+      - name: Install testsuite dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install dejagnu shellcheck
+
+      - name: Install amitools (vamos)
+        if: env.SIMULATOR == 'vamos'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y --no-install-recommends python3-dev python3-venv
+          fi
+          python3 -m venv $HOME/amitools-venv
+          $HOME/amitools-venv/bin/pip install "amitools[vamos] @ $AMITOOLS_GIT"
+          echo "$HOME/amitools-venv/bin" >> "$GITHUB_PATH"
+
+      # One make per target, in order, stopping at the first that fails;
+      # the gcc testsuites share gcc.sum, so they must not run in parallel.
+      # VAR=value words go to every target.
+      - name: make ${{ env.MAKE_ARGS }}
+        run: |
+          # split as a shell would, so that a quoted VAR="a b" keeps its spaces
+          vars=() targets=()
+          while IFS= read -r w; do
+            case $w in *=*) vars+=("$w") ;; *) targets+=("$w") ;; esac
+          done < <(python3 -c 'import shlex, sys; [print(w) for w in shlex.split(sys.argv[1])]' "$MAKE_ARGS")
+          for t in "${targets[@]}"; do
+            make -j $NPROC "$t" ${vars[@]+"${vars[@]}"}
+          done
+
+      - name: Testsuite summaries
+        if: always()
+        run: |
+          { echo '```'; cat *.summary.txt 2>/dev/null || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
+
+      - name: ccache statistics
+        if: always()
+        run: |
+          { echo '```'; ccache -s || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
+
+      # also when a make failed, for the upload below
+      - name: Package name
+        id: package
+        if: ${{ !cancelled() }}
+        run: echo "filename=$(make -s print-PACKAGE_FILENAME)" >> "$GITHUB_OUTPUT"
+
+      # a release build must have its tarball; other runs, such as the
+      # release's make check, only when they built one.  Not zipped: the
+      # artifact is the tarball itself, named after it.  Uploaded when a test
+      # after package failed too, to debug it with; release.yml publishes
+      # only what passed
+      - name: Upload toolchain tarball
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.filename }}
+          archive: false
+          if-no-files-found: ${{ startsWith(github.ref, 'refs/tags/') && inputs.make_args == '' && 'error' || 'ignore' }}
+
+      # the configure logs too: a configure failure only says "see config.log"
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs-${{ runner.os }}
+          path: |
+            log/
+            build-*/*/config.log
+            build-*/gcc/*/*/config.log
+            build-*/newlib/newlib/config.log
+          if-no-files-found: ignore
+
+      - name: Upload testsuite results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: testsuite-results-${{ runner.os }}
+          path: |
+            *.summary.txt
+            build-*/gcc/gcc/testsuite/gcc/gcc-execute*.sum
+            build-*/gcc/gcc/testsuite/gcc/gcc-execute*.log
+            build-*/gcc/gcc/testsuite/gcc/gcc-amigaos.sum
+            build-*/gcc/gcc/testsuite/gcc/gcc-amigaos.log
+            build-*/gcc/gcc/testsuite/gcc/gcc-m68k.sum
+            build-*/gcc/gcc/testsuite/gcc/gcc-m68k.log
+            build-*/gcc/gcc/testsuite/g++/g++.sum
+            build-*/gcc/gcc/testsuite/g++/g++.log
+            build-*/gcc/*/libstdc++-v3/testsuite/libstdc++.sum
+            build-*/gcc/*/libstdc++-v3/testsuite/libstdc++.log
+            build-*/newlib/newlib/testsuite/*/newlib.sum
+            build-*/newlib/newlib/testsuite/*/newlib.log
+          if-no-files-found: ignore
+
+  build_amigaos:
+    name: Build AmigaOS hosted toolchain
+    if: >-
+      needs.refs.outputs.label == 'ci-amigaos' ||
+      (needs.refs.outputs.label == '' && inputs.build_hosted && inputs.make_args == '')
+    # bootstrapped with the cross toolchain the build job just produced, so
+    # this exercises the branch's own compiler, assembler and linker rather
+    # than a container's copy, and the runner supplies the native compiler
+    needs: [refs, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    env:
+      GCC_VER: ${{ inputs.gcc_version || '16.2' }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.checkout_repo }}
+          ref: ${{ needs.refs.outputs.checkout_ref }}
+          # the Makefile stamps the tools with git describe --tags
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/google-chrome*.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bison build-essential ca-certificates curl flex \
+            gettext git rsync xz-utils
+
+      - name: Download the cross toolchain
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.package_filename }}
+
+      # make package archives from the parent of PREFIX, so the tarball's top
+      # directory is the prefix basename: unpacking it in $HOME restores the
+      # toolchain at the very path it was configured with, and nothing has to
+      # be relocatable
+      - name: Unpack it as the bootstrap toolchain
+        run: |
+          tar -xJf m68k-amigaos-gcc-*.tar.xz -C "$HOME"
+          boot="$HOME/m68k-amigaos-gcc-$GCC_VER"
+          test "$("$boot/bin/m68k-amigaos-gcc" -dumpmachine)" = m68k-amigaos
+          test -x "$boot/bin/lha"
+          # the PREFIX of the make calls below, as after a local build
+          echo "PREFIX=$boot" >> "$GITHUB_ENV"
+
+      - name: Download the module refs
+        uses: actions/download-artifact@v8
+        with:
+          name: module-refs
+
+      - name: Build AmigaOS hosted toolchain
+        env:
+          REPOS: ${{ inputs.repos }}
+        run: |
+          [ -z "$REPOS" ] || .github/scripts/override-repos.sh
+          make update
+          make -j "$(nproc)" m68k-amigaos-native
+
+      - name: Package AmigaOS hosted toolchain
+        run: make m68k-amigaos-native-lha
+
+      - name: Upload AmigaOS package
+        uses: actions/upload-artifact@v7
+        with:
+          name: m68k-amigaos-gcc-hosted-AmigaOS
+          path: m68k-amigaos-gcc-*-m68k-amigaos.lha
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs-amigaos-hosted
+          path: log/
+          if-no-files-found: ignore
+
+  build_mingw:
+    name: Build MinGW hosted toolchain
+    # best effort until the Canadian-cross path issues are fixed: a failure
+    # here must not block the release of the other platforms, but with
+    # ci-mingw it is the build that was asked for, so it fails the run
+    continue-on-error: ${{ needs.refs.outputs.label != 'ci-mingw' }}
+    needs: refs
+    if: >-
+      needs.refs.outputs.label == 'ci-mingw' ||
+      (needs.refs.outputs.label == '' && inputs.build_hosted && inputs.make_args == '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    # The first Ubuntu with the UCRT MinGW compilers; no LTS has them yet
+    container:
+      image: ubuntu:26.10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      package_version: ${{ steps.version.outputs.package_version }}
+      package_basename: ${{ steps.version.outputs.package_basename }}
+    env:
+      PREFIX: ${{ github.workspace }}/output/mingw/m68k-amigaos
+      HOST: x86_64-w64-mingw32ucrt
+      BUILD_TRIPLET: x86_64-linux-gnu
+      HOST_RUNNER: wine
+      # the HOST tools, as a cross image would set them
+      CC: x86_64-w64-mingw32ucrt-gcc
+      CXX: x86_64-w64-mingw32ucrt-g++
+      AR: x86_64-w64-mingw32ucrt-ar
+      AS: x86_64-w64-mingw32ucrt-as
+      LD: x86_64-w64-mingw32ucrt-ld
+      RANLIB: x86_64-w64-mingw32ucrt-ranlib
+      BUILD_CC: ccache x86_64-linux-gnu-gcc -B/opt/build-binutils/
+      BUILD_CXX: ccache x86_64-linux-gnu-g++ -B/opt/build-binutils/
+      CC_FOR_BUILD: ccache x86_64-linux-gnu-gcc -B/opt/build-binutils/
+      CXX_FOR_BUILD: ccache x86_64-linux-gnu-g++ -B/opt/build-binutils/
+      GCC_VER: ${{ inputs.gcc_version || '16.2' }}
+      # as in the build job; the target libraries are compiled by the m68k
+      # gcc this job builds and runs under wine, new each run, so uncached
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1G
+      CCACHE_BASEDIR: ${{ github.workspace }}
+
+    steps:
+      # before the checkout, which needs git for the history the Makefile
+      # describes; wine runs the HOST tools the build makes, lha unpacks
+      # the SDKs, curl downloads them and patch fixes them up, libtool
+      # runs file on the MinGW import libraries, and the native
+      # m68k-amigaos gcc the build uses links the system GMP, MPFR and MPC
+      - name: Install the cross compilers and build tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            bison build-essential ca-certificates ccache curl file flex \
+            g++-mingw-w64-ucrt64 gcc-mingw-w64-ucrt64 gettext git lhasa \
+            libgmp-dev libmpc-dev libmpfr-dev patch rsync wine wine64 \
+            xz-utils
+          rm -rf /var/lib/apt/lists/*
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.checkout_repo }}
+          ref: ${{ needs.refs.outputs.checkout_ref }}
+          # the Makefile stamps the tools with git describe --tags
+          fetch-depth: 0
+
+      # the runner checked the tree out as its own user and the container
+      # runs as root: git refuses the repository without this
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Prepare native build tools
+        run: |
+          mkdir -p /opt/build-binutils
+          for tool in as ld gcc g++ ar ranlib strip; do
+            ln -sf "/usr/bin/x86_64-linux-gnu-$tool" "/opt/build-binutils/$tool"
+          done
+          ln -sf /usr/bin/x86_64-linux-gnu-gcc /opt/build-binutils/cc
+          ln -sf /usr/bin/x86_64-linux-gnu-g++ /opt/build-binutils/c++
+          echo "/opt/build-binutils" >> "$GITHUB_PATH"
+          test "$($CC -dumpmachine)" = "$HOST"
+          test "$(x86_64-linux-gnu-gcc -dumpmachine)" = "$BUILD_TRIPLET"
+          command -v wine
+          command -v lha
+          # the mingw compilers, through ccache from here on
+          echo "CC=ccache $CC" >> "$GITHUB_ENV"
+          echo "CXX=ccache $CXX" >> "$GITHUB_ENV"
+
+      - name: Restore ccache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-mingw-${{ env.GCC_VER }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-mingw-${{ env.GCC_VER }}-
+
+      - name: Download the module refs
+        uses: actions/download-artifact@v8
+        with:
+          name: module-refs
+
+      - name: Build MinGW hosted toolchain
+        id: version
+        env:
+          REPOS: ${{ inputs.repos }}
+        run: |
+          [ -z "$REPOS" ] || .github/scripts/override-repos.sh
+          make update
+          make -j "$(nproc)" all
+          make -j 4 all-sdk
+          echo "package_version=$(make -s print-PACKAGE_VERSION)" >> "$GITHUB_OUTPUT"
+          echo "package_basename=$(make -s print-PACKAGE_BASENAME)" >> "$GITHUB_OUTPUT"
+
+      - name: ccache statistics
+        if: always()
+        run: |
+          { echo '```'; ccache -s || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
+
+      - name: Test MinGW hosted compiler
+        run: |
+          smoke_dir="$RUNNER_TEMP/mingw-smoke"
+          wine_home="$RUNNER_TEMP/wine-home"
+          wine_runtime="$RUNNER_TEMP/wine-runtime"
+          mkdir -p "$smoke_dir" "$wine_home" "$wine_runtime"
+          chmod 700 "$wine_runtime"
+          export HOME="$wine_home"
+          export WINEPREFIX="$wine_home/prefix"
+          export XDG_RUNTIME_DIR="$wine_runtime"
+          export WINEDEBUG=-all
+          export WINEPATH="$(winepath -w "$PREFIX/bin")"
+          printf '%s\n' 'int main(void) { return 0; }' > "$smoke_dir/smoke.c"
+          smoke_src=$(winepath -w "$smoke_dir/smoke.c")
+          smoke_out=$(winepath -w "$smoke_dir/smoke")
+          wine "$PREFIX/bin/m68k-amigaos-gcc.exe" \
+            -flto -mcrt=nix20 -mcpu=68040 -mhard-float \
+            "$smoke_src" -o "$smoke_out"
+          test -s "$smoke_dir/smoke"
+          gdb_exe="$PREFIX/bin/m68k-amigaos-gdb.exe"
+          wine "$gdb_exe" --version || {
+            "$HOST-objdump" -p "$gdb_exe" | grep "DLL Name"
+            exit 1
+          }
+
+      - name: Free build space
+        run: |
+          make clean
+          rm -rf projects download \
+            "$RUNNER_TEMP/mingw-smoke" \
+            "$RUNNER_TEMP/wine-home" \
+            "$RUNNER_TEMP/wine-runtime"
+
+      # Dereference links before crossing the Linux/Windows artifact boundary;
+      # the installed Windows tree must contain ordinary files, not Unix links.
+      # SDI points at its parent include directory, so materialize that alias
+      # before asking tar to dereference the remaining non-recursive links.
+      - name: Export Windows toolchain tree
+        run: |
+          sdi_dir="$PREFIX/m68k-amigaos/include/SDI"
+          include_dir=$(dirname "$sdi_dir")
+          test -L "$sdi_dir"
+          rm "$sdi_dir"
+          mkdir "$sdi_dir"
+          find "$include_dir" -mindepth 1 -maxdepth 1 ! -name SDI \
+            -exec cp -aL -t "$sdi_dir" -- {} +
+          tar --dereference -C "$(dirname "$PREFIX")" -cf mingw-prefix.tar "$(basename "$PREFIX")"
+          test -s mingw-prefix.tar
+
+      - name: Upload Windows toolchain tree
+        uses: actions/upload-artifact@v7
+        with:
+          name: mingw-prefix-staging
+          path: mingw-prefix.tar
+          if-no-files-found: error
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs-mingw-hosted
+          path: log/
+          if-no-files-found: ignore
+
+  package_windows:
+    name: Create Windows installer
+    # best effort like build_mingw, except with ci-mingw
+    continue-on-error: ${{ needs.refs.outputs.label != 'ci-mingw' }}
+    needs: [refs, build_mingw]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PACKAGE_VERSION: ${{ needs.build_mingw.outputs.package_version }}
+      PACKAGE_BASENAME: ${{ needs.build_mingw.outputs.package_basename }}
+
+    steps:
+      # this repo's setup/ files, also when a module repo calls this workflow
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.checkout_repo }}
+          ref: ${{ needs.refs.outputs.checkout_ref }}
+
+
+      - name: Download Windows toolchain tree
+        uses: actions/download-artifact@v8
+        with:
+          name: mingw-prefix-staging
+          path: incoming
+
+      - name: Prepare installer tree
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force staging, packages | Out-Null
+          tar -xf incoming/mingw-prefix.tar -C staging
+          $prefix = (Resolve-Path staging/m68k-amigaos).Path
+          Copy-Item setup/cmdline.bat, setup/hello.c $prefix
+
+      # ISCC creates the installer; the generated installer is never executed.
+      # Keep a portable zip as a fallback if the hosted runner cannot compile it.
+      - name: Compile Windows installer
+        id: installer
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($null -ne $iscc) {
+            $iscc = $iscc.Source
+          } else {
+            $iscc = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe was not found"
+          }
+          $env:AMIGA_GCC_VERSION = $env:PACKAGE_VERSION
+          $env:AMIGA_GCC_SOURCE_DIR = (Resolve-Path staging/m68k-amigaos).Path
+          $output = (Resolve-Path packages).Path
+          & $iscc `
+            "/O$output" `
+            "/F$env:PACKAGE_BASENAME-setup" `
+            setup/setup2.iss
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path "packages/$env:PACKAGE_BASENAME-setup.exe")) {
+            throw "ISCC did not create the expected installer"
+          }
+
+      - name: Create portable zip fallback
+        if: steps.installer.outcome == 'failure'
+        shell: pwsh
+        run: |
+          Remove-Item packages/*.exe -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path staging/m68k-amigaos `
+            -DestinationPath "packages/$env:PACKAGE_BASENAME.zip" `
+            -CompressionLevel Optimal
+          "Inno Setup failed; publishing the portable zip fallback." >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Verify Windows package
+        shell: pwsh
+        run: |
+          $packages = @(Get-ChildItem packages -File)
+          if ($packages.Count -ne 1 -or $packages[0].Length -eq 0) {
+            throw "Expected one non-empty Windows package, found $($packages.Count)"
+          }
+          $packages[0].FullName
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v7
+        with:
+          name: m68k-amigaos-gcc-hosted-Windows
+          path: packages/*
+          compression-level: 0
+          if-no-files-found: error
+
+  # how the run ended, on the module pull requests the refs job marked as
+  # pending; MinGW counts only when ci-mingw asked for it
+  pr_status:
+    name: Report the result on the pull requests
+    needs: [refs, build, build_amigaos, build_mingw, package_windows]
+    if: always() && github.event_name == 'workflow_dispatch' && needs.refs.outputs.pr_heads != '' && github.repository == 'AmigaPorts/m68k-amigaos-gcc'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Report the result
+        env:
+          HEADS: ${{ needs.refs.outputs.pr_heads }}
+          MAKE_ARGS: ${{ inputs.make_args }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ secrets.PR_STATUS_TOKEN }}
+          STATE: >-
+            ${{ contains(needs.*.result, 'failure') && 'failure'
+                || contains(needs.*.result, 'cancelled') && 'error'
+                || 'success' }}
+        run: .github/scripts/pr-status.sh "$STATE"

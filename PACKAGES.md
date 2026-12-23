@@ -19,6 +19,24 @@
 | Python 3.11.18 `python` | `6443da658f63f613d9da0a846676c9425000bcf0b1761793b435542a2d808a0b` |
 | `AmigaVKDemo` | `7286dd4ec753b7cbba11120f816fac8b3510e53135c03039b37a9ab7b052849e` |
 
+## AmiNet package identities
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `AmiTelnet-source.zip` | `3331934a180fe7f7755a034aa405c2a036cd00599c81cd4d0ea6c6150b393e96` |
+| `AmiTelnet.exe` | `8b5da802aa2ac45d39a6dbd749cd54cb8a73ec65117e05e794cb0f3b7e45a3be` |
+| `AmiJS-source.zip` | `4c897af808fe4aae35c9837b72d4542f54878a5ec11f85302bb4b2abb20cffbb` |
+| `AmiJS.exe` | `66927d8eeb5dccdce434d7d351b326b28ff64c0ec045e51bfb63f5c0ba40fd15` |
+| `AmiJS.soft.exe` | `3ec06c48eb1766473f045979b1300152b06cb9ec3d1187b025852b6eebe77fc0` |
+| `AmiJS.fpu.exe` | `6fafd3d073db012136a210937cfc341f421f38f7c2d86ee504835488932456fb` |
+| `GCC-Native-source.zip` | `285258f0869ab655167193e77baae8d4aef074aa89a3b7343b55faf26d286d93` |
+| `m68k-amigaos-gcc-16.2-rc28-m68k-amigaos.lha` | `dd5394c6a32bd4da931571a5530e237cb843c60b1749bf090b5e524fa126d719` |
+
+The AmiTelnet and AmiJS repository sources match their packaged `source`
+directories byte-for-byte. GCC-Native contains the release-tagged build-system
+source, module manifest, documentation, and tests; its complete module source
+snapshot is in the separately distributed `GCC-Native-source.zip`.
+
 ## Source verification
 
 The AmigaVK and AmigaWebIRC repository source files match their packaged counterparts byte-for-byte, confirmed with Git blob hashes. AmigaVK passes its headless regression test and a clean 68060+FPU cross-build. AmigaWebIRC cross-compiles against AmiSSL to the executable hash listed above.
