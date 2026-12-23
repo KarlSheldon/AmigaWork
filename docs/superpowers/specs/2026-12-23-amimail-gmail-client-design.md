@@ -108,7 +108,7 @@ Initial limits are:
 - 32 KiB for HTTP response headers and 8 KiB for an individual HTTP line.
 - 4 KiB for a URL and 128 JSON nesting levels.
 - 2 MiB of decoded plain text per displayed message.
-- 16 MiB decoded size per outgoing attachment and 32 MiB total outgoing message size, subject to the lower raw-message memory limit.
+- 8 MiB decoded size per outgoing attachment and 8 MiB total decoded attachments; the encoded RFC 2822 message must remain below the 16 MiB raw-message limit.
 - 64 MiB total attachment download size per operation, streamed to a user-selected destination.
 - 64 MiB local cache and 2,000 cached message records.
 
