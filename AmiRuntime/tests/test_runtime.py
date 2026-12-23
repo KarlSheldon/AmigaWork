@@ -35,6 +35,19 @@ def main():
             "event",
             [REPO / "AmiRuntime/tests/test_event.c", REPO / "AmiRuntime/src/event.c"],
         )
+    elif suite == "parse":
+        run_test(
+            "url",
+            [REPO / "AmiRuntime/tests/test_url.c", REPO / "AmiRuntime/src/url.c"],
+        )
+        run_test(
+            "http_parse",
+            [
+                REPO / "AmiRuntime/tests/test_http_parse.c",
+                REPO / "AmiRuntime/src/http_parse.c",
+            ],
+        )
+        print("parse tests passed")
     else:
         raise SystemExit(f"unknown test suite: {suite}")
 
