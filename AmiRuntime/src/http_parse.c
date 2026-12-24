@@ -98,6 +98,11 @@ static int parse_headers(ahp *parser)
         } else if (name_equal(parser->head + pos, colon - pos, "transfer-encoding")) {
             if (have_transfer++ || !value_equal(parser->head + start, value_end - start, "chunked")) return 0;
             parser->chunked = 1;
+        } else if (name_equal(parser->head + pos, colon - pos, "location")) {
+            size_t location_size = value_end - start;
+            if (location_size >= sizeof(parser->location)) return 0;
+            memcpy(parser->location, parser->head + start, location_size);
+            parser->location[location_size] = 0;
         }
         pos = raw_end + 2U;
     }

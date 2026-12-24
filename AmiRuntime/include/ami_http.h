@@ -44,6 +44,7 @@ typedef struct ahp {
     size_t head_size;
     size_t head_limit;
     size_t content_length;
+    char location[AMI_URL_MAX];
     int chunked;
     int eof_body;
     ahp_state state;

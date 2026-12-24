@@ -16,7 +16,7 @@
 #include "editor.h"
 #include "github.h"
 #include "http.h"
-#include "archive.h"
+#include "checkout.h"
 #include "build.h"
 
 #define UI_WIDTH 640
@@ -30,6 +30,8 @@ struct GfxBase *GfxBase = NULL;
 
 typedef struct {
     Editor editor;
+    Checkout checkout;
+    int checkout_active;
     char repository[256];
     char destination[512];
     char filename[1024];
@@ -176,7 +178,7 @@ static void ui_draw(Ui *ui)
     ui_field(ui, 2, 24, "Dest:", ui->destination);
     ui_field(ui, 3, 36, "File:", ui->filename);
     ui_field(ui, 4, 48, "Make:", ui->project);
-    ui_button(ui, 0, "Checkout", 0);
+    ui_button(ui, 0, ui->checkout_active ? "Cancel" : "Checkout", ui->checkout_active);
     ui_button(ui, 1, "Open", 0);
     ui_button(ui, 2, "Save", 0);
     snprintf(label, sizeof(label), "%s", build_language_name(ui->language));
@@ -214,35 +216,45 @@ static void ui_project_from_file(Ui *ui)
 
 static int ui_checkout(Ui *ui)
 {
-    char url[1200];
-    char error[512];
-    ArchiveResult result;
-    int ok = 0;
+    if (!checkout_start(&ui->checkout, ui->repository, ui->destination)) {
+        ui_message(ui, ui->checkout.error);
+        checkout_free(&ui->checkout);
+        return 0;
+    }
+    ui->checkout_active = 1;
+    ui_message(ui, "Checkout started; select Cancel to stop it.");
+    return 1;
+}
 
-    if (!github_snapshot_url(ui->repository, url, sizeof(url))) {
-        ui_message(ui, "Repository must be OWNER/REPO.");
-        return 0;
-    }
-    ui_message(ui, "Downloading verified HTTPS snapshot...");
-    ui_draw(ui);
-    if (!https_download(url, "T:amiwork-repo.zip", error, sizeof(error))) {
-        ui_message(ui, error);
-        DeleteFile((CONST_STRPTR)"T:amiwork-repo.zip");
-        return 0;
-    }
-    ui_message(ui, "Extracting ZIP safely...");
-    ui_draw(ui);
-    if (!archive_extract("T:amiwork-repo.zip", ui->destination, &result,
-                         error, sizeof(error))) {
-        ui_message(ui, error);
-    } else {
-        snprintf(ui->project, sizeof(ui->project), "%s/%s", ui->destination, result.root);
+static void ui_checkout_cancel(Ui *ui)
+{
+    checkout_cancel(&ui->checkout);
+    checkout_free(&ui->checkout);
+    ui->checkout_active = 0;
+    ui_message(ui, "Checkout cancelled; editor contents preserved.");
+}
+
+static void ui_checkout_poll(Ui *ui)
+{
+    CheckoutState state = checkout_poll(&ui->checkout);
+    if (state == CHECKOUT_DOWNLOAD) {
+        snprintf(ui->status, sizeof(ui->status), "Downloading verified HTTPS snapshot: %lu bytes.",
+                 ui->checkout.bytes_done);
+    } else if (state == CHECKOUT_EXTRACT) {
+        snprintf(ui->status, sizeof(ui->status), "Extracting ZIP: %lu/%lu entries.",
+                 ui->checkout.entries_done, ui->checkout.entries_total);
+    } else if (state == CHECKOUT_DONE) {
+        snprintf(ui->project, sizeof(ui->project), "%s/%s",
+                 ui->destination, ui->checkout.result.root);
         snprintf(ui->status, sizeof(ui->status), "Checked out %lu files into %.460s.",
-                 result.files, ui->project);
-        ok = 1;
+                 ui->checkout.result.files, ui->project);
+        checkout_free(&ui->checkout);
+        ui->checkout_active = 0;
+    } else {
+        ui_message(ui, ui->checkout.error);
+        checkout_free(&ui->checkout);
+        ui->checkout_active = 0;
     }
-    DeleteFile((CONST_STRPTR)"T:amiwork-repo.zip");
-    return ok;
 }
 
 static void ui_open_file(Ui *ui)
@@ -387,7 +399,7 @@ static char *ui_focused_field(Ui *ui, size_t *size)
 static int ui_action(Ui *ui, int action)
 {
     switch (action) {
-    case 0: ui_checkout(ui); break;
+    case 0: if (ui->checkout_active) ui_checkout_cancel(ui); else ui_checkout(ui); break;
     case 1: ui_open_file(ui); break;
     case 2: ui_save_file(ui); break;
     case 3:
@@ -450,8 +462,10 @@ static void ui_vanilla(Ui *ui, unsigned char ch)
         if (length)
             field[length - 1U] = '\0';
     } else if (ch == 13) {
-        if (ui->focus == 1) ui_checkout(ui);
-        else if (ui->focus == 3) ui_open_file(ui);
+        if (ui->focus == 1) {
+            if (ui->checkout_active) ui_checkout_cancel(ui);
+            else ui_checkout(ui);
+        } else if (ui->focus == 3) ui_open_file(ui);
     } else if (ch >= 32 && ch < 127 && strlen(field) + 1U < size) {
         size_t length = strlen(field);
         field[length] = (char)ch;
@@ -526,7 +540,10 @@ int ui_run(char *error, size_t error_size)
 
     while (running) {
         struct IntuiMessage *message;
-        Wait(1UL << ui.window->UserPort->mp_SigBit);
+        if (ui.checkout_active)
+            Delay(1);
+        else
+            Wait(1UL << ui.window->UserPort->mp_SigBit);
         while ((message = (struct IntuiMessage *)GetMsg(ui.window->UserPort)) != NULL) {
             ULONG class = message->Class;
             UWORD code = message->Code;
@@ -545,6 +562,8 @@ int ui_run(char *error, size_t error_size)
             default: break;
             }
         }
+        if (ui.checkout_active)
+            ui_checkout_poll(&ui);
         if (ui.window)
             ui_draw(&ui);
         else
@@ -555,6 +574,9 @@ int ui_run(char *error, size_t error_size)
     ok = 1;
 
 done:
+    if (ui.checkout_active)
+        checkout_cancel(&ui.checkout);
+    checkout_free(&ui.checkout);
     ui_close_display(&ui);
     if (ui.font)
         CloseFont(ui.font);

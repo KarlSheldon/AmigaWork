@@ -1,12 +1,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <proto/dos.h>
+#include <proto/exec.h>
+#include <dos/dos.h>
 
 #include "ui.h"
-#include "github.h"
-#include "http.h"
-#include "archive.h"
+#include "checkout.h"
 #include "build.h"
 
 #define AMIWORK_VERSION "1.0.0"
@@ -34,29 +33,29 @@ static void usage(FILE *stream)
 
 static int checkout(const char *repository, const char *destination)
 {
-    char url[1200];
-    char error[512];
-    ArchiveResult result;
+    Checkout job;
+    CheckoutState state;
     int ok = 0;
 
-    if (!github_snapshot_url(repository, url, sizeof(url))) {
-        fprintf(stderr, "AmiWork: repository must be OWNER/REPO.\n");
+    if (!checkout_start(&job, repository, destination)) {
+        fprintf(stderr, "AmiWork: %s\n", job.error);
+        checkout_free(&job);
         return 0;
     }
-    if (!https_download(url, "T:amiwork-repo.zip", error, sizeof(error))) {
-        fprintf(stderr, "AmiWork: %s\n", error);
-        goto done;
+    while ((state = checkout_poll(&job)) == CHECKOUT_DOWNLOAD || state == CHECKOUT_EXTRACT) {
+        if (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) {
+            checkout_cancel(&job);
+            break;
+        }
     }
-    if (!archive_extract("T:amiwork-repo.zip", destination, &result,
-                         error, sizeof(error))) {
-        fprintf(stderr, "AmiWork: %s\n", error);
-        goto done;
+    if (state == CHECKOUT_DONE) {
+        printf("Checked out %lu files into %s/%s\n",
+               job.result.files, destination, job.result.root);
+        ok = 1;
+    } else {
+        fprintf(stderr, "AmiWork: %s\n", job.error);
     }
-    printf("Checked out %lu files into %s/%s\n", result.files, destination, result.root);
-    ok = 1;
-
-done:
-    DeleteFile((CONST_STRPTR)"T:amiwork-repo.zip");
+    checkout_free(&job);
     return ok;
 }
 

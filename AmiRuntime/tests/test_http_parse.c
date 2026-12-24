@@ -79,6 +79,17 @@ static void test_eof_and_errors(void)
     ahp_free(&parser);
 }
 
+static void test_redirect_metadata(void)
+{
+    ahp parser;
+    const char *response = "HTTP/1.1 302 Found\r\nLocation: https://codeload.github.com/o/r/zip/main\r\nContent-Length: 0\r\n\r\n";
+    assert(ahp_init(&parser, 1024, 1024));
+    feed_bytes(&parser, response, strlen(response), AHP_DONE);
+    assert(parser.status == 302);
+    assert(strcmp(parser.location, "https://codeload.github.com/o/r/zip/main") == 0);
+    ahp_free(&parser);
+}
+
 static size_t sink_size;
 static int sink_write(void *context, const void *data, size_t size)
 {
@@ -107,6 +118,7 @@ int main(void)
     test_content_length();
     test_split_headers_and_chunking();
     test_eof_and_errors();
+    test_redirect_metadata();
     test_stream_sink();
     puts("http_parse tests passed");
     return 0;

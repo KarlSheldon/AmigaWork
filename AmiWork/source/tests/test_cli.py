@@ -18,10 +18,15 @@ SOURCES = [
     "main.c",
     "ui.c",
     "editor.c",
-    "http.c",
+    "checkout.c",
     "github.c",
     "archive.c",
     "build.c",
+    "../../AmiRuntime/src/http.c",
+    "../../AmiRuntime/src/http_parse.c",
+    "../../AmiRuntime/src/url.c",
+    "../../AmiRuntime/src/amiga_net.c",
+    "../../AmiRuntime/src/amiga_tls.c",
     "vendor/minizip/unzip.c",
     "vendor/minizip/ioapi.c",
     "vendor/zlib/adler32.c",
@@ -38,10 +43,20 @@ def guest(*args):
 
 
 def main():
+    ui_source = (SRC / "ui.c").read_text()
+    main_source = (SRC / "main.c").read_text()
+    makefile = (SRC / "Makefile").read_text()
+    assert "checkout_poll(&ui->checkout)" in ui_source
+    assert "https_download(" not in ui_source
+    assert "archive_extract(" not in ui_source
+    assert "checkout_poll(&job)" in main_source
+    assert "https_download(" not in main_source
+    assert "checkout.c" in makefile and "amiga_net.c" in makefile
+
     compile_exe(
         EXE,
         [SRC / source for source in SOURCES],
-        [SRC / "vendor/zlib", SRC / "vendor/minizip"],
+        [SRC / "vendor/zlib", SRC / "vendor/minizip", REPO / "AmiRuntime/include"],
         libraries=["-lamisslstubs"],
         extra=["-DUSE_FILE32API"],
     )
