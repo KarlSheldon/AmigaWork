@@ -1,23 +1,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <errno.h>
-
 #include <proto/exec.h>
 #include <proto/dos.h>
-#include <sys/filio.h>
-#include <proto/bsdsocket.h>
 
+#include "ami_net.h"
 #include "telnet.h"
 
 #define AMI_TELNET_VERSION "1.0.0"
 #define NETWORK_BUFFER_SIZE 4096
 #define INPUT_BUFFER_SIZE 512
 
-struct Library *SocketBase = NULL;
-
 typedef struct {
-    int socket;
+    an_net network;
+    int network_open;
     int failed;
 } client_context;
 
@@ -42,14 +38,18 @@ static int display_sink(const unsigned char *data, size_t length, void *context)
     return 0;
 }
 
+static int interrupted(void);
+
 static int send_all(client_context *client, const unsigned char *data, size_t length)
 {
     size_t offset = 0;
     while (offset < length) {
-        LONG result = send(client->socket, (CONST APTR)(data + offset),
-                           (LONG)(length - offset), 0);
-        if (result < 0 && (Errno() == EWOULDBLOCK || Errno() == EINTR)) {
-            Delay(1);
+        int result = an_write(&client->network, data + offset, length - offset);
+        if (result == AMI_WANT_WRITE || result == AMI_WANT_READ) {
+            if (interrupted()) {
+                client->failed = 1;
+                return -1;
+            }
             continue;
         }
         if (result <= 0) {
@@ -73,59 +73,41 @@ static int interrupted(void)
 
 static int run_client(const char *hostname, unsigned short port, int force_echo)
 {
-    struct hostent *host;
-    struct sockaddr_in address;
     client_context client;
     tn_state telnet;
     unsigned char network[NETWORK_BUFFER_SIZE];
-    ULONG nonblocking = 1;
     int interactive_input;
     int status = 1;
+    int state;
 
-    client.socket = -1;
-    client.failed = 0;
-
-    SocketBase = OpenLibrary((CONST_STRPTR)"bsdsocket.library", 4);
-    if (!SocketBase) {
+    memset(&client, 0, sizeof(client));
+    if (!an_open(&client.network)) {
         fprintf(stderr, "AmiTelnet: cannot open bsdsocket.library v4+; start your TCP/IP stack.\n");
         return 1;
     }
-
-    host = gethostbyname((CONST_STRPTR)hostname);
-    if (!host || host->h_addrtype != AF_INET || host->h_length != 4 ||
-        !host->h_addr_list || !host->h_addr_list[0]) {
-        fprintf(stderr, "AmiTelnet: cannot resolve host '%s'.\n", hostname);
+    client.network_open = 1;
+    if (!an_connect_start(&client.network, hostname, port)) {
+        fprintf(stderr, "AmiTelnet: cannot start connection to '%s'.\n", hostname);
         goto cleanup;
     }
-
-    client.socket = (int)socket(AF_INET, SOCK_STREAM, 0);
-    if (client.socket < 0) {
-        fprintf(stderr, "AmiTelnet: socket failed (error %ld).\n", (long)Errno());
-        goto cleanup;
-    }
-
-    memset(&address, 0, sizeof(address));
-    address.sin_family = AF_INET;
-    address.sin_port = htons(port);
-    memcpy(&address.sin_addr, host->h_addr_list[0], 4);
 
     printf("AmiTelnet: connecting to %s:%u... (Ctrl-C to quit)\n", hostname, (unsigned)port);
-    if (connect(client.socket, (struct sockaddr *)&address, sizeof(address)) < 0) {
-        fprintf(stderr, "AmiTelnet: connect failed (error %ld).\n", (long)Errno());
-        goto cleanup;
+    for (;;) {
+        state = an_poll(&client.network);
+        if (state == AMI_READY) break;
+        if (state == AMI_ERROR || interrupted()) {
+            fprintf(stderr, "AmiTelnet: connection failed or was interrupted (state %d, runtime %d, error %ld).\n",
+                    state, (int)client.network.state, client.network.error);
+            goto cleanup;
+        }
     }
 
     printf("AmiTelnet: connected.\r\n");
     tn_init(&telnet, 80, 24);
     interactive_input = IsInteractive(Input());
-    if (IoctlSocket(client.socket, FIONBIO, &nonblocking) < 0) {
-        fprintf(stderr, "AmiTelnet: cannot enable non-blocking I/O (error %ld).\n",
-                (long)Errno());
-        goto cleanup;
-    }
 
     for (;;) {
-        LONG received;
+        int received;
 
         if (interrupted()) {
             printf("\r\nAmiTelnet: interrupted.\r\n");
@@ -133,25 +115,24 @@ static int run_client(const char *hostname, unsigned short port, int force_echo)
             break;
         }
 
-        received = recv(client.socket, network, sizeof(network), 0);
-        if (received == 0) {
+        received = an_read(&client.network, network, sizeof(network));
+        if (received == AMI_EOF) {
             printf("\r\nAmiTelnet: connection closed by remote host.\r\n");
             status = 0;
             break;
         }
-        if (received < 0) {
-            LONG error = Errno();
-            if (error != EWOULDBLOCK && error != EINTR) {
-                fprintf(stderr, "AmiTelnet: receive failed (error %ld).\n", (long)error);
-                break;
-            }
-        } else if (tn_receive(&telnet, network, (size_t)received,
-                              display_sink, reply_sink, &client) != 0 || client.failed) {
+        if (received == AMI_ERROR) {
+            fprintf(stderr, "AmiTelnet: receive failed (error %ld).\n", client.network.error);
+            break;
+        }
+        if (received > 0 && tn_receive(&telnet, network, (size_t)received,
+                                       display_sink, reply_sink, &client) != 0) {
             fprintf(stderr, "AmiTelnet: console or send failure.\n");
             break;
         }
+        if (client.failed) break;
 
-        if (!interactive_input || WaitForChar(Input(), 50000) > 0) {
+        if (WaitForChar(Input(), interactive_input ? 50000 : 1000) > 0 || !interactive_input) {
             unsigned char input[INPUT_BUFFER_SIZE];
             unsigned char encoded[INPUT_BUFFER_SIZE * 2];
             LONG count = Read(Input(), input, sizeof(input));
@@ -162,7 +143,6 @@ static int run_client(const char *hostname, unsigned short port, int force_echo)
                 fprintf(stderr, "AmiTelnet: console read failed.\n");
                 break;
             }
-            if (!interactive_input && count == 0) Delay(1);
             encoded_length = tn_encode_input(input, (size_t)count,
                                              encoded, sizeof(encoded));
             if (count > 0 && encoded_length == 0) {
@@ -175,18 +155,14 @@ static int run_client(const char *hostname, unsigned short port, int force_echo)
                 }
             }
             if (!client.failed && send_all(&client, encoded, encoded_length) != 0) {
-                fprintf(stderr, "AmiTelnet: send failed (error %ld).\n", (long)Errno());
+                fprintf(stderr, "AmiTelnet: send failed (error %ld).\n", client.network.error);
                 break;
             }
         }
     }
 
 cleanup:
-    if (client.socket >= 0) CloseSocket(client.socket);
-    if (SocketBase) {
-        CloseLibrary(SocketBase);
-        SocketBase = NULL;
-    }
+    if (client.network_open) an_close(&client.network);
     return status;
 }
 

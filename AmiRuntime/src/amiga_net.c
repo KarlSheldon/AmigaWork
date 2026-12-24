@@ -227,8 +227,12 @@ int an_poll(an_net *net)
         if (selected < 0) {
             net->error = Errno();
             if (net->error == EINTR) return AMI_PENDING;
-            net->state = AN_FAILED;
-            return AMI_ERROR;
+            if (net->error == EOPNOTSUPP) {
+                selected = 1;
+            } else {
+                net->state = AN_FAILED;
+                return AMI_ERROR;
+            }
         }
         if (!selected) return AMI_PENDING;
         if (getsockopt(net->socket_fd, SOL_SOCKET, SO_ERROR, &socket_error, &error_size) < 0) {
