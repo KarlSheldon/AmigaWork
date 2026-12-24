@@ -34,11 +34,15 @@ def run_history():
     run_suite("history", ["document.c", "history.c"])
 
 
+def run_highlight():
+    run_suite("highlight", ["highlight.c"])
+
+
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     VOLUME.mkdir(parents=True, exist_ok=True)
-    suites = {"document": run_document, "history": run_history}
-    selected = sys.argv[1:] or ["document", "history"]
+    suites = {"document": run_document, "history": run_history, "highlight": run_highlight}
+    selected = sys.argv[1:] or ["document", "history", "highlight"]
     for suite in selected:
         if suite not in suites:
             raise SystemExit(f"unknown test suite: {suite}")
