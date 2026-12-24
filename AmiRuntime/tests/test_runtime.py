@@ -10,13 +10,14 @@ sys.path.insert(0, str(REPO))
 from build_support.amiga import compile_exe, run_guest
 
 
-def run_test(name, sources, includes=()):
+def run_test(name, sources, includes=(), libraries=()):
     root = REPO / "AmiRuntime"
     exe = root / "build" / "tests" / f"{name}.exe"
     compile_exe(
         exe,
         sources,
         includes=[root / "include", *includes],
+        libraries=libraries,
     )
     result = run_guest(exe)
     sys.stdout.write(result.stdout)
@@ -57,6 +58,16 @@ def main():
                 REPO / "AmiRuntime/src/http_parse.c",
                 REPO / "AmiRuntime/src/url.c",
             ],
+        )
+    elif suite == "native":
+        run_test(
+            "native",
+            [
+                REPO / "AmiRuntime/tests/test_native_api.c",
+                REPO / "AmiRuntime/src/amiga_net.c",
+                REPO / "AmiRuntime/src/amiga_tls.c",
+            ],
+            libraries=["-lamisslstubs"],
         )
     else:
         raise SystemExit(f"unknown test suite: {suite}")
