@@ -14,10 +14,10 @@ BUILD = ROOT / "build/tests"
 VOLUME = BUILD / "volume"
 
 
-def run_document():
+def run_suite(name, sources):
     exe = compile_exe(
-        BUILD / "test_document.exe",
-        [ROOT / "tests/test_document.c", ROOT / "source/document.c"],
+        BUILD / f"test_{name}.exe",
+        [ROOT / f"tests/test_{name}.c", *[ROOT / "source" / source for source in sources]],
     )
     result = run_guest(exe, volumes=[f"TEST:{VOLUME}"], timeout=120)
     sys.stdout.write(result.stdout)
@@ -26,13 +26,23 @@ def run_document():
         raise SystemExit(result.returncode)
 
 
+def run_document():
+    run_suite("document", ["document.c"])
+
+
+def run_history():
+    run_suite("history", ["document.c", "history.c"])
+
+
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     VOLUME.mkdir(parents=True, exist_ok=True)
-    suite = sys.argv[1] if len(sys.argv) > 1 else "document"
-    if suite != "document":
-        raise SystemExit(f"unknown test suite: {suite}")
-    run_document()
+    suites = {"document": run_document, "history": run_history}
+    selected = sys.argv[1:] or ["document", "history"]
+    for suite in selected:
+        if suite not in suites:
+            raise SystemExit(f"unknown test suite: {suite}")
+        suites[suite]()
 
 
 if __name__ == "__main__":
