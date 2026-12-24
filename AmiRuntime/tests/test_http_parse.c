@@ -79,11 +79,35 @@ static void test_eof_and_errors(void)
     ahp_free(&parser);
 }
 
+static size_t sink_size;
+static int sink_write(void *context, const void *data, size_t size)
+{
+    unsigned char *output = (unsigned char *)context;
+    memcpy(output + sink_size, data, size);
+    sink_size += size;
+    return 1;
+}
+
+static void test_stream_sink(void)
+{
+    ahp parser;
+    unsigned char output[16];
+    const char *response = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello";
+    sink_size = 0;
+    memset(output, 0, sizeof(output));
+    assert(ahp_init_stream(&parser, 1024, AH_STREAM_LIMIT, sink_write, output));
+    assert(ahp_feed(&parser, response, strlen(response)) == AHP_DONE);
+    assert(parser.body == NULL && parser.body_size == 5 && sink_size == 5);
+    assert(memcmp(output, "hello", 5) == 0);
+    ahp_free(&parser);
+}
+
 int main(void)
 {
     test_content_length();
     test_split_headers_and_chunking();
     test_eof_and_errors();
+    test_stream_sink();
     puts("http_parse tests passed");
     return 0;
 }

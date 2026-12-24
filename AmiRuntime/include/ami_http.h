@@ -11,6 +11,9 @@ extern "C" {
 
 #define AH_HEADER_LIMIT 32768U
 #define AH_BODY_LIMIT (16U * 1024U * 1024U)
+#define AH_STREAM_LIMIT (512UL * 1024UL * 1024UL)
+
+typedef int (*ahp_write)(void *context, const void *data, size_t size);
 
 typedef enum ahp_result {
     AHP_ERROR = -1,
@@ -47,9 +50,13 @@ typedef struct ahp {
     size_t chunk_remaining;
     char line[1024];
     size_t line_size;
+    ahp_write sink;
+    void *sink_context;
 } ahp;
 
 int ahp_init(ahp *parser, size_t header_limit, size_t body_limit);
+int ahp_init_stream(ahp *parser, size_t header_limit, size_t byte_limit,
+                    ahp_write sink, void *sink_context);
 ahp_result ahp_feed(ahp *parser, const void *data, size_t size);
 ahp_result ahp_finish(ahp *parser);
 void ahp_free(ahp *parser);
@@ -96,6 +103,9 @@ typedef struct ah_operation {
 
 int ah_request(ah_operation *op, const ami_transport *io, const char *url,
                const char *method, const void *body, size_t body_size);
+int ah_request_stream(ah_operation *op, const ami_transport *io, const char *url,
+                      const char *method, const void *body, size_t body_size,
+                      size_t stream_limit, ahp_write sink, void *sink_context);
 int ah_poll(ah_operation *op);
 void ah_cancel(ah_operation *op);
 

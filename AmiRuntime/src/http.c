@@ -37,8 +37,9 @@ static int build_request(ah_operation *op)
     return 1;
 }
 
-int ah_request(ah_operation *op, const ami_transport *io, const char *url,
-               const char *method, const void *body, size_t body_size)
+static int request_common(ah_operation *op, const ami_transport *io, const char *url,
+                          const char *method, const void *body, size_t body_size,
+                          size_t stream_limit, ahp_write sink, void *sink_context)
 {
     if (!op) return 0;
     memset(op, 0, sizeof(*op));
@@ -58,7 +59,11 @@ int ah_request(ah_operation *op, const ami_transport *io, const char *url,
     }
     op->body_size = body_size;
     if (!build_request(op)) goto memory_error;
-    if (!ahp_init(&op->parser, AH_HEADER_LIMIT, AH_BODY_LIMIT)) goto memory_error;
+    if (sink) {
+        if (!ahp_init_stream(&op->parser, AH_HEADER_LIMIT, stream_limit, sink, sink_context)) {
+            goto memory_error;
+        }
+    } else if (!ahp_init(&op->parser, AH_HEADER_LIMIT, AH_BODY_LIMIT)) goto memory_error;
     op->parser_ready = 1;
     op->state = AH_RESOLVE;
     return 1;
@@ -66,6 +71,21 @@ int ah_request(ah_operation *op, const ami_transport *io, const char *url,
 memory_error:
     ah_cancel(op);
     return 0;
+}
+
+int ah_request(ah_operation *op, const ami_transport *io, const char *url,
+               const char *method, const void *body, size_t body_size)
+{
+    return request_common(op, io, url, method, body, body_size, 0, NULL, NULL);
+}
+
+int ah_request_stream(ah_operation *op, const ami_transport *io, const char *url,
+                      const char *method, const void *body, size_t body_size,
+                      size_t stream_limit, ahp_write sink, void *sink_context)
+{
+    if (!sink) return 0;
+    return request_common(op, io, url, method, body, body_size,
+                          stream_limit, sink, sink_context);
 }
 
 static int fail(ah_operation *op, ah_error error)

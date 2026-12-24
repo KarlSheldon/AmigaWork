@@ -121,6 +121,11 @@ static int append_body(ahp *parser, const unsigned char *data, size_t size)
 {
     size_t required;
     if (size > parser->body_limit - parser->body_size) return 0;
+    if (parser->sink) {
+        if (!parser->sink(parser->sink_context, data, size)) return 0;
+        parser->body_size += size;
+        return 1;
+    }
     required = parser->body_size + size;
     if (required > parser->body_capacity) {
         size_t capacity = parser->body_capacity ? parser->body_capacity : 256U;
@@ -181,15 +186,30 @@ static int parse_chunk_size(ahp *parser)
     return 1;
 }
 
-int ahp_init(ahp *parser, size_t header_limit, size_t body_limit)
+static int parser_init(ahp *parser, size_t header_limit, size_t body_limit)
 {
-    if (!parser || !header_limit || header_limit > AH_HEADER_LIMIT || body_limit > AH_BODY_LIMIT) return 0;
+    if (!parser || !header_limit || header_limit > AH_HEADER_LIMIT || body_limit > AH_STREAM_LIMIT) return 0;
     memset(parser, 0, sizeof(*parser));
     parser->head = (char *)malloc(header_limit + 1U);
     if (!parser->head) return 0;
     parser->head_limit = header_limit;
     parser->body_limit = body_limit;
     parser->state = AHP_STATE_HEADERS;
+    return 1;
+}
+
+int ahp_init(ahp *parser, size_t header_limit, size_t body_limit)
+{
+    if (body_limit > AH_BODY_LIMIT) return 0;
+    return parser_init(parser, header_limit, body_limit);
+}
+
+int ahp_init_stream(ahp *parser, size_t header_limit, size_t byte_limit,
+                    ahp_write sink, void *sink_context)
+{
+    if (!sink || !parser_init(parser, header_limit, byte_limit)) return 0;
+    parser->sink = sink;
+    parser->sink_context = sink_context;
     return 1;
 }
 

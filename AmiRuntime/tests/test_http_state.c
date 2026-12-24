@@ -148,11 +148,37 @@ static void test_errors_and_cancel(void)
     assert(mock.closed);
 }
 
+static size_t operation_sink_size;
+static int operation_sink_write(void *context, const void *data, size_t size)
+{
+    unsigned char *output = (unsigned char *)context;
+    memcpy(output + operation_sink_size, data, size);
+    operation_sink_size += size;
+    return 1;
+}
+
+static void test_stream_request(void)
+{
+    ah_operation op;
+    mock_transport mock;
+    unsigned char output[16];
+    operation_sink_size = 0;
+    memset(output, 0, sizeof(output));
+    mock_init(&mock, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
+    assert(ah_request_stream(&op, &mock.io, "http://example.com/file", "GET", NULL, 0,
+                             AH_STREAM_LIMIT, operation_sink_write, output));
+    advance(&op, &mock);
+    assert(op.status == 200 && op.parser.body == NULL && operation_sink_size == 5);
+    assert(memcmp(output, "hello", 5) == 0);
+    ah_cancel(&op);
+}
+
 int main(void)
 {
     test_https_get();
     test_post_and_eof();
     test_errors_and_cancel();
+    test_stream_request();
     puts("http tests passed");
     return 0;
 }
