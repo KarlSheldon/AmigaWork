@@ -42,6 +42,10 @@ def run_project():
     run_suite("project", ["project.c"])
 
 
+def run_diagnostics():
+    run_suite("diagnostics", ["diagnostics.c"])
+
+
 def main():
     BUILD.mkdir(parents=True, exist_ok=True)
     VOLUME.mkdir(parents=True, exist_ok=True)
@@ -50,8 +54,9 @@ def main():
         "history": run_history,
         "highlight": run_highlight,
         "project": run_project,
+        "diagnostics": run_diagnostics,
     }
-    selected = sys.argv[1:] or ["document", "history", "highlight", "project"]
+    selected = sys.argv[1:] or ["document", "history", "highlight", "project", "diagnostics"]
     for suite in selected:
         if suite not in suites:
             raise SystemExit(f"unknown test suite: {suite}")
