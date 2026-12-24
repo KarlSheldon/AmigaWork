@@ -9,8 +9,17 @@
 
 static int archive_error(char *error, size_t size, const char *message, const char *name)
 {
-    if (error && size)
-        snprintf(error, size, "%s%s%s", message, name ? " " : "", name ? name : "");
+    if (error && size) {
+        size_t used = strlen(message);
+        size_t length;
+        if (used >= size) used = size - 1U;
+        memcpy(error, message, used);
+        if (name && used + 1U < size) error[used++] = 32;
+        length = name ? strlen(name) : 0;
+        if (length > size - used - 1U) length = size - used - 1U;
+        if (length) memcpy(error + used, name, length);
+        error[used + length] = 0;
+    }
     return 0;
 }
 
@@ -231,4 +240,176 @@ done:
     if (ok && error && error_size)
         error[0] = '\0';
     return ok;
+}
+
+
+static ArchiveSlice slice_error(ArchiveJob *job, const char *message, const char *name)
+{
+    if (job) {
+        archive_error(job->error, sizeof(job->error), message, name);
+        job->failed = 1;
+    }
+    return ARCHIVE_SLICE_ERROR;
+}
+
+int archive_open(ArchiveJob *job, const char *zip_path, const char *destination,
+                 char *error, size_t error_size)
+{
+    unz_global_info64 global;
+    int status;
+    if (!job || !zip_path || !destination || !*destination) return 0;
+    memset(job, 0, sizeof(*job));
+    if (strlen(destination) >= sizeof(job->destination)) return 0;
+    strcpy(job->destination, destination);
+    job->zip = unzOpen(zip_path);
+    if (!job->zip) {
+        archive_error(error, error_size, "Cannot open ZIP", zip_path);
+        return 0;
+    }
+    if (unzGetGlobalInfo64((unzFile)job->zip, &global) != UNZ_OK ||
+        global.number_entry > ARCHIVE_MAX_ENTRIES) {
+        archive_error(error, error_size, "Invalid or oversized ZIP directory", zip_path);
+        archive_free(job);
+        return 0;
+    }
+    job->entries_total = global.number_entry;
+    status = unzGoToFirstFile((unzFile)job->zip);
+    if (status == UNZ_END_OF_LIST_OF_FILE) job->at_end = 1;
+    else if (status != UNZ_OK) {
+        archive_error(error, error_size, "Cannot enumerate ZIP", zip_path);
+        archive_free(job);
+        return 0;
+    }
+    if (error && error_size) error[0] = 0;
+    return 1;
+}
+
+static ArchiveSlice prepare_entry(ArchiveJob *job)
+{
+    unz_file_info64 info;
+    char raw_name[1024];
+    size_t i;
+    size_t length;
+    int directory;
+    if (unzGetCurrentFileInfo64((unzFile)job->zip, &info, raw_name, sizeof(raw_name),
+                                NULL, 0, NULL, 0) != UNZ_OK ||
+        info.size_filename >= sizeof(raw_name)) return slice_error(job, "Cannot read ZIP entry", NULL);
+    if (!archive_safe_name(raw_name)) return slice_error(job, "Unsafe ZIP entry:", raw_name);
+    length = strlen(raw_name);
+    for (i = 0; i <= length; ++i) job->current_name[i] = raw_name[i] == '\\' ? '/' : raw_name[i];
+    directory = length > 0 && job->current_name[length - 1U] == '/';
+    if (!parent_directories(job->destination, job->current_name, directory)) {
+        return slice_error(job, "Cannot create directory for", job->current_name);
+    }
+    if (!job->result.root[0]) {
+        const char *slash = strchr(job->current_name, '/');
+        size_t root_length = slash ? (size_t)(slash - job->current_name) : strlen(job->current_name);
+        if (root_length >= sizeof(job->result.root)) return slice_error(job, "ZIP root name is too long", NULL);
+        memcpy(job->result.root, job->current_name, root_length);
+        job->result.root[root_length] = 0;
+    }
+    job->expanded += info.uncompressed_size;
+    if (job->expanded > ARCHIVE_MAX_EXPANDED) return slice_error(job, "ZIP expands beyond 512 MiB", NULL);
+    if (directory) {
+        ++job->entries_done;
+        job->need_next = 1;
+        return ARCHIVE_SLICE_MORE;
+    }
+    if (snprintf(job->output, sizeof(job->output), "%s/%s", job->destination,
+                 job->current_name) >= (int)sizeof(job->output)) {
+        return slice_error(job, "Output path is too long", NULL);
+    }
+    if (unzOpenCurrentFile((unzFile)job->zip) != UNZ_OK) {
+        return slice_error(job, "Cannot open compressed entry", job->current_name);
+    }
+    job->file = fopen(job->output, "wb");
+    if (!job->file) {
+        unzCloseCurrentFile((unzFile)job->zip);
+        return slice_error(job, "Cannot create", job->output);
+    }
+    job->entry_open = 1;
+    return ARCHIVE_SLICE_MORE;
+}
+
+static ArchiveSlice finish_entry(ArchiveJob *job)
+{
+    if (fclose((FILE *)job->file) != 0) {
+        job->file = NULL;
+        return slice_error(job, "Cannot finish", job->output);
+    }
+    job->file = NULL;
+    if (unzCloseCurrentFile((unzFile)job->zip) != UNZ_OK) {
+        job->entry_open = 0;
+        return slice_error(job, "CRC check failed for", job->current_name);
+    }
+    job->entry_open = 0;
+    job->need_next = 1;
+    ++job->result.files;
+    ++job->entries_done;
+    return ARCHIVE_SLICE_MORE;
+}
+
+ArchiveSlice archive_extract_slice(ArchiveJob *job, unsigned long max_entries,
+                                   unsigned long max_bytes)
+{
+    unsigned long entries_used = 0;
+    if (!job || !job->zip || job->failed || job->cancelled || !max_entries || !max_bytes) {
+        return ARCHIVE_SLICE_ERROR;
+    }
+    job->bytes_this_slice = 0;
+    while (entries_used < max_entries && job->bytes_this_slice < max_bytes) {
+        ArchiveSlice status;
+        if (job->need_next) {
+            int next = unzGoToNextFile((unzFile)job->zip);
+            job->need_next = 0;
+            if (next == UNZ_END_OF_LIST_OF_FILE) {
+                job->at_end = 1;
+                return ARCHIVE_SLICE_DONE;
+            }
+            if (next != UNZ_OK) return slice_error(job, "Cannot enumerate ZIP", NULL);
+        }
+        if (job->at_end) return ARCHIVE_SLICE_DONE;
+        if (!job->entry_open) {
+            unsigned long before = job->entries_done;
+            status = prepare_entry(job);
+            if (status == ARCHIVE_SLICE_ERROR) return status;
+            if (job->entries_done != before) {
+                ++entries_used;
+                continue;
+            }
+        }
+        {
+            unsigned char buffer[16384];
+            unsigned long remaining = max_bytes - job->bytes_this_slice;
+            unsigned int request = remaining > sizeof(buffer) ? sizeof(buffer) : (unsigned int)remaining;
+            int count = unzReadCurrentFile((unzFile)job->zip, buffer, request);
+            if (count > 0) {
+                if (fwrite(buffer, 1, (size_t)count, (FILE *)job->file) != (size_t)count) {
+                    return slice_error(job, "Cannot write", job->output);
+                }
+                job->bytes_this_slice += (unsigned long)count;
+            } else if (count == 0) {
+                status = finish_entry(job);
+                if (status == ARCHIVE_SLICE_ERROR) return status;
+                ++entries_used;
+            } else {
+                return slice_error(job, "Damaged compressed entry", job->current_name);
+            }
+        }
+    }
+    return job->at_end ? ARCHIVE_SLICE_DONE : ARCHIVE_SLICE_MORE;
+}
+
+void archive_cancel(ArchiveJob *job)
+{
+    if (job) job->cancelled = 1;
+}
+
+void archive_free(ArchiveJob *job)
+{
+    if (!job) return;
+    if (job->file) fclose((FILE *)job->file);
+    if (job->entry_open && job->zip) unzCloseCurrentFile((unzFile)job->zip);
+    if (job->zip) unzClose((unzFile)job->zip);
+    memset(job, 0, sizeof(*job));
 }
